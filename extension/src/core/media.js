@@ -60,12 +60,34 @@ export function createSource(fetchImpl = fetch) {
   return { getText, getRange };
 }
 
+// 강의 서버 제목을 글자로 정리한다. 한 번 더 이스케이프된 문자 참조('&amp;#44053;' → 글자에 '&#44053;'가 남음)를 되돌리고,
+// 줄바꿈·제어 문자를 빈칸으로 바꾼다. 공지 링크로 연 강의처럼 KLAS 목록 정보가 없으면 이 제목이 강의 이름이 된다.
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export function cleanContentTitle(raw) {
+  let s = String(raw ?? '');
+  for (let i = 0; i < 3 && /&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/i.test(s); i++) {
+    s = s.replace(/&(#\d+|#x[0-9a-f]+|amp|lt|gt|quot|apos|nbsp);/gi, (m, e) => {
+      const code = e[0] === '#' ? (e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : null;
+      if (code === null) return NAMED[e.toLowerCase()];
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : m;
+    });
+  }
+  return s.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+async function contentXml(src, contentId) {
+  const xml = await src.getText(`${KW}/viewer/ssplayer/uniplayer_support/content.php?content_id=${encodeURIComponent(contentId)}`);
+  return new DOMParser().parseFromString(xml, 'text/xml');
+}
+// content_id → 제목만 (KLAS 목록을 거치지 않고 연 강의의 이름 채우기용)
+export async function loadContentTitle(src, contentId) {
+  return cleanContentTitle((await contentXml(src, contentId)).querySelector('content_metadata > title')?.textContent);
+}
+
 // content_id → 제목, 길이, mp4 주소
 export async function loadContentInfo(src, contentId) {
-  const xml = await src.getText(`${KW}/viewer/ssplayer/uniplayer_support/content.php?content_id=${encodeURIComponent(contentId)}`);
-  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  const doc = await contentXml(src, contentId);
   const q = (sel) => doc.querySelector(sel)?.textContent?.trim() ?? '';
-  const title = q('content_metadata > title');
+  const title = cleanContentTitle(q('content_metadata > title'));
   const duration = Number(q('content_playing_info > content_duration')) || 0;
   // 형식 1(upf): story의 main_media 파일명 + service_root의 progressive 주소 템플릿
   // 형식 2(video1): main_media > desktop|mobile > html5 안에 method=progressive와 완성된 media_uri (실측 2026-10-04)

@@ -18,7 +18,7 @@ globalThis.chrome={
     sendMessage:async m=>{
       if(m.target!=='offscreen')return;
       engineCount++;
-      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:m.asText?{ok:true,html:'<html>x</html>',title:'CON'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
+      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:m.asText?{ok:true,html:'<html>x</html>',title:'CON'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};case 'contentTitle':engineLog.push('title:'+m.contentId);return {ok:true,title:contentTitle};default:throw Error('unexpected engine command '+m.cmd);}
     },
     connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;nativeLog.push(m);timer=setTimeout(()=>onMessage(nativeHandler?.(m)??(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}})),nativeDelay);}};},
   },
@@ -26,7 +26,7 @@ globalThis.chrome={
     search:async q=>[{id:q.id,exists:true,state:downloadState,error:downloadError}],onChanged:{addListener(fn){downloadListeners.add(fn);},removeListener(fn){downloadListeners.delete(fn);}}},
   offscreen:{createDocument:async()=>{},closeDocument:async()=>{}},tabs:{create:async()=>({id:2})}
 };
-let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[],engineCancelFail=false;
+let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[],engineCancelFail=false,contentTitle='';
 chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);panelSeq.push('open');},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);panelSeq.push('set:'+options.path);}};
 const {route,friendlyError,downloadNames,folderNames}=await import('../extension/background.js');
 const send=(type,extra={})=>route({type,...extra},ui);
@@ -91,6 +91,25 @@ test('unopened lecture and missing consent block processing',async()=>{
 });
 test('forged player ID cannot grant opened permission',async()=>{
   reset();delete data.opened[id];await assert.rejects(route({type:'lectureOpened',contentId:id},{id:ext,url:'https://kwcommons.kw.ac.kr/em/aaaaaaaaaaaaaaaa',tab:{id:3}}),/다릅니다/);assert.equal(data.opened[id],undefined);
+});
+test('a lecture opened from a notice link gets its title from the lecture server, and the KLAS list still wins',async()=>{
+  // 공지 링크로 연 강의는 KLAS 목록 정보가 없어 패널에 '강의 <ID>'로 보였다.
+  const nid='feedfacefeedface',player={id:ext,url:'https://kwcommons.kw.ac.kr/em/'+nid,tab:{id:5}};
+  reset();engineLog=[];contentTitle='3주차 1차시 공지에서 연 강의';
+  await route({type:'lectureOpened',contentId:nid},player);
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(data.metadata[nid].title,'3주차 1차시 공지에서 연 강의');assert.equal(data.metadata[nid].course,'');assert.ok(data.opened[nid]);
+  assert.deepEqual(engineLog,['title:'+nid]);
+  // 목록에서 이미 이름을 받은 강의는 서버에 묻지 않는다.
+  engineLog=[];await route({type:'lectureOpened',contentId:id},{...player,url:'https://kwcommons.kw.ac.kr/em/'+id});
+  await new Promise(r=>setTimeout(r,20));assert.deepEqual(engineLog,[]);assert.equal(data.metadata[id].title,'강의');
+  // 나중에 KLAS 목록을 열면 목록 정보(과목·주차)로 바뀐다.
+  await route({type:'registerLectures',items:[{contentId:nid,title:'3주차 1차시 목록 제목',course:'운영체제',week:3,prog:10}]},{id:ext,url:'https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do',tab:{id:6}});
+  assert.equal(data.metadata[nid].title,'3주차 1차시 목록 제목');assert.equal(data.metadata[nid].course,'운영체제');
+  // 서버가 제목을 주지 못하면 다시 졸라대지 않는다(한 번만 시도).
+  const other='0badc0de0badc0de';reset();engineLog=[];contentTitle='';
+  await route({type:'lectureOpened',contentId:other},{...player,url:'https://kwcommons.kw.ac.kr/em/'+other});
+  await new Promise(r=>setTimeout(r,20));assert.equal(data.metadata[other],undefined);assert.equal(engineLog.length,1);
 });
 test('report note action uses completed saved transcription without ASR or automatic AI',async()=>{
   reset();lectureState='done';enqueueCount=0;

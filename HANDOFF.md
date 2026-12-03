@@ -31,7 +31,8 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 
 ## 3. 확인된 외부 사실 (2026-10-04 실측, 다시 구하지 말 것)
 - KLAS 목록 `https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do`: Vue `$data.list` 항목에 `sbjt`(제목), `starting`=`https://kwcommons.kw.ac.kr/em/<contentId>`, `prog`, `weekNo`, `moduletitle`, `sdate/edate`, `evltnSe`. 행은 `<tr>`의 `보기` 버튼. 여러 학습창을 열면 마지막 창만 출석으로 인정된다는 경고문이 있다.
-- 메타데이터: `.../viewer/ssplayer/uniplayer_support/content.php?content_id=<id>` XML(제목, 길이, `main_media`, progressive `media_uri`). 자막 없음.
+- 메타데이터: `.../viewer/ssplayer/uniplayer_support/content.php?content_id=<id>` XML(제목, 길이, `main_media`, progressive `media_uri`). 자막 없음. 응답은 `text/xml; charset=UTF-8`(2026-12-03 확인).
+- 공지의 강의 링크(KLAS 주소)는 학습창이 KWCommons 플레이어를 띄워 `kw-player.js`로 열림만 기록되고 목록 정보가 없다. 그래서 패널에 `강의 <ID>`로 보였다(사용자 제보 "제목이 깨짐"). 2026-12-03부터 `lectureOpened` 때 이름이 없으면 엔진 `contentTitle`로 content.php 제목을 채운다(목록 정보가 오면 덮어씀, `cleanContentTitle`이 남은 문자 참조를 되돌림). 실제 공지 링크 URL 모양과 제보된 화면은 미확인
 - mp4: 인증·쿠키 불필요, Range 지원(206), CORS 헤더 없음(→ `host_permissions`). 표본 743 MB / 3731초, H.264 1920×1050 약 15 fps, AAC 44.1 kHz 스테레오 84 kbps, moov 앞(faststart). 오디오가 프레임 단위로 섞여 있어 오디오만 Range로 받으면 비효율적이라 오디오+키프레임을 한 구간으로 받는다.
 - 플레이어는 kwcommons iframe. `content/kw-player.js`는 URL에서 강의 ID만 읽는다. 실제 실행 시 iframe URL 모양은 미검증.
 - 강의 발화 밀도 약 495자/분(구 small 측정). Groq 실측 정상 발화는 초당 2.9–11자.

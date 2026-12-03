@@ -95,6 +95,14 @@ export function downloadNames(meta,rawTitle,id){
 export function folderNames(meta,rawTitle){const [,folder,file]=downloadNames(meta,rawTitle,'').at(0).split('/');return {folder,name:file.replace(/\.html$/,'')};}
 // 옛 연결 프로그램은 저장 위치 명령을 모른다. 그 경우 install을 다시 하라고 안내한다.
 const saveHostError=e=>/알 수 없는 명령/.test(String(e?.message))?Object.assign(new Error('연결 프로그램이 옛 버전이라 저장 위치를 쓸 수 없어요. 받은 ZIP 폴더에서 install을 다시 실행한 뒤 다시 시도하세요.'),{code:'HOST_OLD'}):e;
+// 공지 링크처럼 KLAS 목록을 거치지 않고 연 강의는 목록 정보가 없어 패널에 '강의 <ID>'로 보였다.
+// 강의 서버(content.php)의 제목으로 이름만 채운다. 나중에 KLAS 목록을 열면 목록 정보(과목·주차 포함)로 바뀐다.
+const titleTried=new Set();
+async function fillTitle(id){
+  if(titleTried.has(id))return;titleTried.add(id);
+  const {title}=await engine('contentTitle',{contentId:id});
+  if(title)await mutate(s=>{if(!s.metadata[id]?.title)s.metadata[id]=cleanMeta({...s.metadata[id],title});});
+}
 async function download(id){
   const s=await allowed(id);
   const cached=await engine('getSummary',{contentId:id});
@@ -414,6 +422,7 @@ export async function route(m,sender){
     if((pathId??queryId)?.toLowerCase()!==id)throw new Error('플레이어 URL과 강의 ID가 다릅니다.');
     const s=await mutate(s=>{s.opened[id]=Date.now();});
     const st=s.statuses[id],now=Date.now();if(now-(lastOpened.get(id)||0)<10_000)return {};lastOpened.set(id,now);
+    if(!s.metadata[id]?.title)fillTitle(id).catch(()=>{});
     if(s.settings.consent&&st?.auto&&!['complete','queued','running','summarizing','awaiting_confirmation','done'].includes(st?.state))await enqueue(id,{auto:true});return {};
   }
 }

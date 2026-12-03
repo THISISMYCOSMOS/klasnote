@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSource, fetchWindow, decodeKeyframes } from '../extension/src/core/media.js';
+import { createSource, fetchWindow, decodeKeyframes, cleanContentTitle } from '../extension/src/core/media.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; }
@@ -124,4 +124,15 @@ test('streaming video emits one bitmap at a time and preserves caller ownership'
     const out=await decodeKeyframes(videoMp4,frames,{onFrame:async frame=>{received++;await tick();frame.bitmap.close();}});
     assert.equal(received,60);assert.equal(framesClosed,60);assert.equal(peak,1);assert.equal(open,0);assert.deepEqual(out,[]);
   });
+});
+
+test('lecture server titles come out as readable text, not character codes', () => {
+  // 강의 서버가 한 번 더 이스케이프한 제목(&amp;#49688; → '&#49688;')이 그대로 이름이 되면 깨져 보인다.
+  assert.equal(cleanContentTitle('3주차 &#49688;&#xC5C5; 자료'), '3주차 수업 자료');
+  assert.equal(cleanContentTitle('&amp;amp;#44053;의 &lt;요약&gt;'), '강의 <요약>');
+  assert.equal(cleanContentTitle(' 1주차\n오리엔테이션\t'), '1주차 오리엔테이션');
+  assert.equal(cleanContentTitle('C++ & Java'), 'C++ & Java');
+  assert.equal(cleanContentTitle('&#0;&#xD800;'), '&#0;&#xD800;');
+  assert.equal(cleanContentTitle(undefined), '');
+  assert.equal(cleanContentTitle('가'.repeat(300)).length, 200);
 });

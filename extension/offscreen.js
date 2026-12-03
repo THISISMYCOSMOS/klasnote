@@ -1,5 +1,5 @@
 // Groq 받아쓰기와 로컬 슬라이드 캡처. 음성 인식 모델·PCM·GPU 추론을 만들지 않는다.
-import {createSource,loadContentInfo,openMp4,fetchWindow,decodeKeyframes} from './src/core/media.js';
+import {createSource,loadContentInfo,loadContentTitle,openMp4,fetchWindow,decodeKeyframes} from './src/core/media.js';
 import {remuxAudioM4a,audioBase64} from './src/core/aac.js';
 import {WINDOW,TAIL,commitWindow} from './src/core/window.js';
 import {PAD,MAX_PER_WINDOW,MIN_GAP_MS,numbersIn,numberMismatch} from './src/core/numcheck.js';
@@ -138,6 +138,7 @@ const handlers = {
     return {};},
   async resumeQueue(){if(waiting==='rate'&&Date.now()<retryAt)return {waiting:true,retryAt};waiting=null;retryAt=0;transientFails=0;clearTimeout(retryTimer);pump();return {};},
   async lecture({contentId}){return {item:await store.get('lectures',contentId)};},
+  async contentTitle({contentId}){return {title:await loadContentTitle(createSource(),contentId)};},
   async getSummary({contentId}){return {item:await store.get('summaries',contentId)};},
   async saveSummary({contentId,item}){await store.put('summaries',{...item,contentId});return {};},
   async enqueue({contentId,meta,manual=false}){
