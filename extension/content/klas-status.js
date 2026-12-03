@@ -10,6 +10,15 @@
   button.append(grip,dot,label);root.append(style,button);
   const header=document.querySelector('header, #header');
   if(header)header.append(host);else{host.dataset.floating='';document.body.append(host);}
+  // 공지 링크로 연 강의의 과목: 백그라운드가 물으면 이 화면에서 고른 과목 이름을 알려 준다.
+  // 과목 화면(/std/lis/)에서만 답한다. 첫 화면에서는 기본으로 골라진 다른 과목으로 잘못 분류될 수 있다.
+  // 과목 찾는 방법은 온라인 강의 목록(klas-list-main.js)과 같게 해 같은 과목 폴더에 모인다.
+  chrome.runtime.onMessage.addListener((m,sender,reply)=>{
+    if(m?.target!=='klas-status'||m.type!=='course'||sender.id!==chrome.runtime.id||sender.tab)return;
+    if(!location.pathname.startsWith('/std/lis/')){reply({course:''});return;}
+    const select=[...document.querySelectorAll('select')].find(s=>/과목|교과|subject|subj|sbjt/i.test(s.name+' '+s.id+' '+s.textContent));
+    reply({course:select?.selectedOptions?.[0]?.textContent?.trim()??''});
+  });
   const send=async type=>{let r;try{r=await chrome.runtime.sendMessage({target:'bg',type});}catch(e){throw Error(/context invalidated/i.test(String(e?.message))?'확장이 새로 설치되거나 새로고침되었어요. 이 페이지를 새로고침(F5)한 뒤 다시 눌러 주세요.':String(e?.message||e));}if(!r?.ok)throw Error(r?.error||'확장 연결 오류');return r;};
   let disposed=false;
   async function refresh(){

@@ -103,6 +103,22 @@ async function fillTitle(id){
   const {title}=await engine('contentTitle',{contentId:id});
   if(title)await mutate(s=>{if(!s.metadata[id]?.title)s.metadata[id]=cleanMeta({...s.metadata[id],title});});
 }
+// 공지 링크로 연 강의는 과목을 모른다. 플레이어를 품은 KLAS 화면(또는 강의 창을 띄운 KLAS 탭)에서
+// 지금 고른 과목을 물어 채운다. 목록에서 받은 과목이 있으면 묻지 않고, 나중에 목록을 열면 목록이 이긴다.
+let COURSE_RETRY_MS=1000;export function setCourseRetry(ms){COURSE_RETRY_MS=ms;}
+async function pageCourse(tabId){
+  if(!Number.isInteger(tabId)||tabId<0)return '';
+  // 강의 프레임이 KLAS 화면의 스크립트보다 먼저 뜰 수 있어, 아직 받을 곳이 없으면 잠깐 기다렸다 다시 묻는다.
+  for(let i=0;i<5;i++){
+    try{const r=await chrome.tabs.sendMessage(tabId,{target:'klas-status',type:'course'},{frameId:0});return typeof r?.course==='string'?r.course.trim():'';}
+    catch{await new Promise(r=>setTimeout(r,i<4?COURSE_RETRY_MS:0));}
+  }
+  return '';
+}
+async function fillCourse(id,tab){
+  const course=await pageCourse(tab?.id)||await pageCourse(tab?.openerTabId);
+  if(course)await mutate(s=>{if(!s.metadata[id]?.course)s.metadata[id]=cleanMeta({...s.metadata[id],course});});
+}
 async function download(id){
   const s=await allowed(id);
   const cached=await engine('getSummary',{contentId:id});
@@ -423,6 +439,7 @@ export async function route(m,sender){
     const s=await mutate(s=>{s.opened[id]=Date.now();});
     const st=s.statuses[id],now=Date.now();if(now-(lastOpened.get(id)||0)<10_000)return {};lastOpened.set(id,now);
     if(!s.metadata[id]?.title)fillTitle(id).catch(()=>{});
+    if(!s.metadata[id]?.course)fillCourse(id,sender.tab).catch(()=>{});
     if(s.settings.consent&&st?.auto&&!['complete','queued','running','summarizing','awaiting_confirmation','done'].includes(st?.state))await enqueue(id,{auto:true});return {};
   }
 }

@@ -5,6 +5,7 @@ import {DEFAULT_SETTINGS,classifySender,safeName,parseSummary,cleanSettings,chec
 
 const id='0123456789abcdef',ext='klihhclhnhhmldcbnkpampimkjafmbdm',self=`chrome-extension://${ext}/`;
 const ui={id:ext,url:self+'confirm.html?id='+id,tab:{id:1}};
+let tabCourses={},tabAsks=[];
 let nativeLog=[],nativeHandler=null,nativeFail=null,nativeLost=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
 let data,nativeCount,downloads,cache,pack,engineCount,nativeDelay=5,downloadFailures=0,panelOpens=[],lectureState='done',enqueueCount=0;
 const clone=v=>structuredClone(v);
@@ -24,11 +25,12 @@ globalThis.chrome={
   },
   downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;},
     search:async q=>[{id:q.id,exists:true,state:downloadState,error:downloadError}],onChanged:{addListener(fn){downloadListeners.add(fn);},removeListener(fn){downloadListeners.delete(fn);}}},
-  offscreen:{createDocument:async()=>{},closeDocument:async()=>{}},tabs:{create:async()=>({id:2})}
+  offscreen:{createDocument:async()=>{},closeDocument:async()=>{}},tabs:{create:async()=>({id:2}),sendMessage:async(tabId,m,o)=>{tabAsks.push([tabId,m.type,o?.frameId]);if(!(tabId in tabCourses))throw Error('no receiver');return {course:tabCourses[tabId]};}}
 };
 let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[],engineCancelFail=false,contentTitle='';
 chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);panelSeq.push('open');},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);panelSeq.push('set:'+options.path);}};
-const {route,friendlyError,downloadNames,folderNames}=await import('../extension/background.js');
+const {route,friendlyError,downloadNames,folderNames,setCourseRetry}=await import('../extension/background.js');
+setCourseRetry(1);
 const send=(type,extra={})=>route({type,...extra},ui);
 
 test('strict sender routes reject external and lookalike pages',()=>{
@@ -110,6 +112,27 @@ test('a lecture opened from a notice link gets its title from the lecture server
   const other='0badc0de0badc0de';reset();engineLog=[];contentTitle='';
   await route({type:'lectureOpened',contentId:other},{...player,url:'https://kwcommons.kw.ac.kr/em/'+other});
   await new Promise(r=>setTimeout(r,20));assert.equal(data.metadata[other],undefined);assert.equal(engineLog.length,1);
+});
+test('a lecture opened from a notice link takes its course from the KLAS page that opened it',async()=>{
+  const nid='c0c0c0c0feed0001',url='https://kwcommons.kw.ac.kr/em/'+nid,wait=()=>new Promise(r=>setTimeout(r,20));
+  try{
+    // 같은 탭의 KLAS 화면이 과목을 알려 준다.
+    reset();contentTitle='공지 강의';tabCourses={7:'운영체제(예시)'};tabAsks=[];
+    await route({type:'lectureOpened',contentId:nid},{id:ext,url,tab:{id:7}});await wait();
+    assert.equal(data.metadata[nid].course,'운영체제(예시)');assert.deepEqual(tabAsks,[[7,'course',0]]);
+    // 새 창으로 열린 강의는 그 창을 띄운 KLAS 탭에 묻는다.
+    reset();tabCourses={3:'자료구조(예시)'};tabAsks=[];
+    await route({type:'lectureOpened',contentId:'c0c0c0c0feed0002'},{id:ext,url:'https://kwcommons.kw.ac.kr/em/c0c0c0c0feed0002',tab:{id:8,openerTabId:3}});await wait();
+    assert.equal(data.metadata['c0c0c0c0feed0002'].course,'자료구조(예시)');
+    // 목록에서 과목을 받은 강의는 묻지도 바꾸지도 않는다.
+    const listed='c0c0c0c0feed0004';reset();data.metadata[listed]={course:'과목',title:'목록 강의'};tabCourses={9:'다른 과목'};tabAsks=[];
+    await route({type:'lectureOpened',contentId:listed},{id:ext,url:'https://kwcommons.kw.ac.kr/em/'+listed,tab:{id:9}});await wait();
+    assert.equal(data.metadata[listed].course,'과목');assert.deepEqual(tabAsks,[]);
+    // 과목을 알 수 없으면 비워 둔다(과목 미지정 폴더).
+    reset();tabCourses={10:''};
+    await route({type:'lectureOpened',contentId:'c0c0c0c0feed0003'},{id:ext,url:'https://kwcommons.kw.ac.kr/em/c0c0c0c0feed0003',tab:{id:10}});await wait();
+    assert.equal(data.metadata['c0c0c0c0feed0003']?.course??'','');
+  }finally{tabCourses={};}
 });
 test('report note action uses completed saved transcription without ASR or automatic AI',async()=>{
   reset();lectureState='done';enqueueCount=0;

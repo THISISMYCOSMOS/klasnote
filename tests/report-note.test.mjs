@@ -64,3 +64,16 @@ test('report shows the summary time as a date, not a raw millisecond timestamp',
   assert.match(html,/AI 요약 없음 · 2026-10-04<\/dd>/);
   assert.doesNotMatch(html,new RegExp(String(at)));
 });
+test('every report has a transcript search box and, with several slides, a slide index',async()=>{
+  const groups=[{start:0,end:60,segs:[{start:1,end:5,text:'스케줄링 소개'}]},{start:60,end:130,segs:[{start:61,end:66,text:'라운드 로빈 스케줄링'}]}];
+  const html=await buildReport({lecture:{title:'예시',duration:130},groups,summary:null,meta:{}});
+  assert.match(html,/<input id="q" type="search"[^>]*aria-label="원문에서 찾기"/);
+  assert.match(html,/<nav class="toc"[^>]*><a href="#s1">S1<time>00:00<\/time><\/a><a href="#s2">S2<time>01:00<\/time><\/a><\/nav>/);
+  for(const n of [1,2])assert.match(html,new RegExp(`<section class="card" id="s${n}">`));
+  assert.doesNotMatch(await buildReport({lecture:{title:'한 장',duration:5},groups:groups.slice(0,1),summary:null,meta:{}}),/class="toc"/);
+  // CSP는 파일 안의 스크립트 하나만 허용한다: 찾기 기능이 들어간 스크립트의 해시와 맞아야 실행된다.
+  const script=html.match(/<script>([\s\S]*)<\/script>/)[1];
+  const {createHash}=await import('node:crypto');
+  assert.ok(html.includes(`script-src 'sha256-${createHash('sha256').update(script).digest('base64')}'`));
+  assert.equal((html.match(/<script/g)||[]).length,1);
+});

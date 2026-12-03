@@ -33,6 +33,8 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 - KLAS 목록 `https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do`: Vue `$data.list` 항목에 `sbjt`(제목), `starting`=`https://kwcommons.kw.ac.kr/em/<contentId>`, `prog`, `weekNo`, `moduletitle`, `sdate/edate`, `evltnSe`. 행은 `<tr>`의 `보기` 버튼. 여러 학습창을 열면 마지막 창만 출석으로 인정된다는 경고문이 있다.
 - 메타데이터: `.../viewer/ssplayer/uniplayer_support/content.php?content_id=<id>` XML(제목, 길이, `main_media`, progressive `media_uri`). 자막 없음. 응답은 `text/xml; charset=UTF-8`(2026-12-03 확인).
 - 공지의 강의 링크(KLAS 주소)는 학습창이 KWCommons 플레이어를 띄워 `kw-player.js`로 열림만 기록되고 목록 정보가 없다. 그래서 패널에 `강의 <ID>`로 보였다(사용자 제보 "제목이 깨짐"). 2026-12-03부터 `lectureOpened` 때 이름이 없으면 엔진 `contentTitle`로 content.php 제목을 채운다(목록 정보가 오면 덮어씀, `cleanContentTitle`이 남은 문자 참조를 되돌림). 실제 공지 링크 URL 모양과 제보된 화면은 미확인
+- 공지 링크 강의의 과목(0.1.9): `lectureOpened`에서 과목이 비어 있으면 백그라운드가 플레이어를 품은 탭(없으면 `openerTabId`)의 최상위 KLAS 프레임에 `chrome.tabs.sendMessage({target:'klas-status',type:'course'})`로 묻는다. `klas-status.js`는 `/std/lis/` 화면에서만 목록과 같은 과목 select 규칙으로 답한다(첫 화면의 기본 과목으로 잘못 분류 방지). 플레이어 프레임이 KLAS 스크립트보다 먼저 뜨는 경우가 있어 받을 곳이 없으면 1초 간격으로 최대 5번 묻는다(E2E에서 실제로 걸린 경쟁). 목록 정보가 오면 목록이 이긴다.
+- 결과 HTML 찾기·슬라이드 바로가기(0.1.9): `report.js`의 `VIEW_SCRIPT` 하나에 들어 있고 CSP 해시로만 실행된다. 찾기는 텍스트 노드만 `mark.hit`로 감싸고 풀며 입력값을 HTML로 넣지 않는다.
 - mp4: 인증·쿠키 불필요, Range 지원(206), CORS 헤더 없음(→ `host_permissions`). 표본 743 MB / 3731초, H.264 1920×1050 약 15 fps, AAC 44.1 kHz 스테레오 84 kbps, moov 앞(faststart). 오디오가 프레임 단위로 섞여 있어 오디오만 Range로 받으면 비효율적이라 오디오+키프레임을 한 구간으로 받는다.
 - 플레이어는 kwcommons iframe. `content/kw-player.js`는 URL에서 강의 ID만 읽는다. 실제 실행 시 iframe URL 모양은 미검증.
 - 강의 발화 밀도 약 495자/분(구 small 측정). Groq 실측 정상 발화는 초당 2.9–11자.

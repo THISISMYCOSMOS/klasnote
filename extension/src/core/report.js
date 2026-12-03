@@ -49,7 +49,21 @@ function renderSegment(text, list = []) {
   return out + esc(text.slice(last));
 }
 
-const VIEW_SCRIPT = "document.querySelectorAll('.view button').forEach(b=>b.onclick=()=>{document.body.dataset.view=b.dataset.v;document.querySelectorAll('.view button').forEach(x=>x.setAttribute('aria-pressed',x===b))});";
+// 파일 안 스크립트는 이것 하나뿐이고 CSP가 이 내용의 해시만 허용한다. 보기 방식 버튼과 원문 찾기.
+// 찾기는 화면의 글자(텍스트 노드)만 감싸고 풀어서, 원문·교정 표시를 바꾸지 않는다. 입력값을 HTML로 넣지 않는다.
+const VIEW_SCRIPT = `(()=>{const all=s=>document.querySelectorAll(s);
+all('.view button').forEach(b=>b.onclick=()=>{document.body.dataset.view=b.dataset.v;all('.view button').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+const q=document.getElementById('q'),n=document.getElementById('qn');if(!q)return;let hits=[],at=-1,timer;
+function clear(){for(const m of hits){const p=m.parentNode;if(!p)continue;p.replaceChild(document.createTextNode(m.textContent),m);p.normalize();}hits=[];at=-1;}
+function go(i){if(!hits.length){n.textContent=q.value.trim()?'없음':'';return;}if(hits[at])hits[at].classList.remove('now');at=(i+hits.length)%hits.length;hits[at].classList.add('now');hits[at].scrollIntoView({block:'center'});n.textContent=(at+1)+' / '+hits.length;}
+function find(){clear();const w=q.value.trim().toLowerCase();if(!w){go(0);return;}
+const both=document.querySelector('.view button[data-v=both]');if(both&&document.body.dataset.view!=='both')both.click();
+for(const root of all('.lecture-summary .box,.raw p')){const walk=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),nodes=[];while(walk.nextNode())nodes.push(walk.currentNode);
+for(let t of nodes){let i;while((i=t.data.toLowerCase().indexOf(w))>=0){const hit=t.splitText(i);t=hit.splitText(w.length);const m=document.createElement('mark');m.className='hit';hit.parentNode.replaceChild(m,hit);m.appendChild(hit);hits.push(m);}}}
+go(0);}
+q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(find,200);});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);if(!hits.length&&q.value.trim())find();else go(at+(e.shiftKey?-1:1));}});
+document.getElementById('qp').onclick=()=>go(at-1);document.getElementById('qx').onclick=()=>go(at+1);})();`;
 
 async function sha256b64(s) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -109,11 +123,15 @@ export async function buildReport({ lecture, groups, summary, meta }) {
 main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
 .meta{color:var(--muted);font-size:13px}.kicker{margin:0 0 2px;color:var(--accent);font-weight:600;font-size:14px}
 .info{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 0;font-size:13px}.info div{display:flex;gap:6px}.info dt{color:var(--muted)}.info dd{margin:0}.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
-.view{position:sticky;top:0;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);z-index:1;display:flex;gap:6px}
+.bar{position:sticky;top:0;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.view{display:flex;gap:6px}
+.find{display:flex;align-items:center;gap:4px;margin-left:auto}.find input{width:220px;max-width:52vw;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px}
+.find button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:11px}.find span{min-width:44px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+mark.hit{background:#ffc94d;color:#1b1b1f}mark.hit.now{outline:2px solid var(--accent);outline-offset:1px}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0;font-size:12px}.toc a{border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--fg);text-decoration:none;background:var(--card)}.toc a:hover{border-color:var(--accent)}.toc time{color:var(--muted);margin-left:4px;font-variant-numeric:tabular-nums}
 .view button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:5px 12px;cursor:pointer;font:inherit;font-size:13px}
 .view button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 .note-action{display:inline-block;margin-top:12px;padding:8px 16px;background:var(--accent);color:#fff;border-radius:8px;text-decoration:none;font-weight:600}.note-help{margin:4px 0 12px;color:var(--muted);font-size:12px}
-.card{border:1px solid var(--line);border-radius:10px;margin:14px 0;overflow:hidden;break-inside:avoid}
+.card{border:1px solid var(--line);border-radius:10px;margin:14px 0;overflow:hidden;break-inside:avoid;scroll-margin-top:64px}
 .card header{padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px}.card header time{color:var(--muted);margin-left:6px}
 .body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;padding:14px}
 .img img{width:100%;border-radius:6px;border:1px solid var(--line)}
@@ -123,7 +141,7 @@ mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 2px}
 .suspect{color:var(--muted);text-decoration:underline wavy;text-decoration-color:var(--accent);cursor:help}
 body[data-view=sum] .card{display:none}body[data-view=raw] .lecture-summary{display:none}body[data-view=raw] .raw h4{margin-top:0}
 @media (max-width:760px){.body{grid-template-columns:1fr}}
-@media print{.view{display:none}.card{page-break-inside:avoid}}
+@media print{.bar,.toc{display:none}.card{page-break-inside:avoid}}
 </style></head><body data-view="both"><main>
 <p class="kicker">${esc([lecture.course, lecture.professor && `${lecture.professor} 교수`].filter(Boolean).join(' · '))}</p>
 <h1>${lecture.week ? `${esc(lecture.week)}주차 · ` : ''}${esc(lecture.title)}</h1>
@@ -135,7 +153,8 @@ ${lecture.period ? `<div><dt>학습기간</dt><dd>${esc(lecture.period)}</dd></d
 </dl>
 ${summary ? `<section class="lecture-summary"><h2>강의 전체 핵심</h2><div class="box"><p class="overview">${esc(summary.overview)}</p></div>${exam ? `<h2>시험 포인트</h2><div class="box"><ul>${exam}</ul></div>` : ''}</section>` : '<div class="box"><p>AI 요약 없이 원문만 정리한 파일입니다.</p></div>'}
 ${noteUrl ? `<a class="note-action" href="${esc(noteUrl)}" target="_blank" rel="noopener noreferrer">요약노트 만들기</a><p class="note-help">klasnote 확장이 설치된 Chrome에서 열면, 저장된 받아쓰기로 요약을 준비합니다. 확인 후에만 AI로 전송합니다.</p>` : ''}
-${summary ? '<div class="view" role="group" aria-label="보기 방식"><button data-v="both" aria-pressed="true">함께 보기</button><button data-v="sum" aria-pressed="false">요약만</button><button data-v="raw" aria-pressed="false">원문만</button></div>' : ''}
+<div class="bar">${summary ? '<div class="view" role="group" aria-label="보기 방식"><button data-v="both" aria-pressed="true">함께 보기</button><button data-v="sum" aria-pressed="false">요약만</button><button data-v="raw" aria-pressed="false">원문만</button></div>' : ''}<div class="find" role="search"><input id="q" type="search" placeholder="원문에서 찾기" aria-label="원문에서 찾기" autocomplete="off"><button type="button" id="qp" aria-label="이전 찾은 곳">▲</button><button type="button" id="qx" aria-label="다음 찾은 곳">▼</button><span id="qn" aria-live="polite"></span></div></div>
+${groups.length > 1 ? `<nav class="toc" aria-label="슬라이드 바로가기">${groups.map((g, i) => `<a href="#s${i + 1}">S${i + 1}<time>${mmss(g.start)}</time></a>`).join('')}</nav>` : ''}
 ${cards.join('\n')}
 <p class="meta">원문은 음성인식(위 '정리'에 표시된 받아쓰기 모델)으로 받아쓴 것이라 오류가 있을 수 있습니다. <span class="suspect">물결 밑줄</span>은 음성인식이 지어냈을 수 있어 확인이 필요한 부분입니다. <mark>표시</mark>는 AI가 교정한 말이며, 마우스를 올리면 원래 받아쓰기가 보입니다. 개인 학습용이며, 강의 자료의 저작권은 교수자에게 있습니다.</p>
 </main><script>${VIEW_SCRIPT}</script></body></html>`;
