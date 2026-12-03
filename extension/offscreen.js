@@ -160,10 +160,12 @@ const handlers = {
     const pack = await buildPack({ lecture, slides, segments, preset, provider, toJpeg });
     return { ...pack, title: lecture.title };
   },
-  async report({ contentId, summary, meta }) {
+  async report({ contentId, summary, meta, asText = false }) {
     const { lecture, slides, segments } = await loadGroups(contentId);
     const groups = groupBySlide(slides, segments);
     const html = await buildReport({ lecture, groups, summary, meta: { ...meta, asrModel: lecture.asrModel || '기존 받아쓰기', extensionId: chrome.runtime.id } });
+    // 설정한 저장 폴더에 쓸 때는 연결 프로그램에 넘길 HTML 글 자체가 필요하다(서비스 워커는 Blob 주소를 만들 수 없다).
+    if (asText) return { html, title: lecture.title };
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
     return { url, title: lecture.title };

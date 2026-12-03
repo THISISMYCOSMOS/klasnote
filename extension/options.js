@@ -204,17 +204,15 @@ function buildLectureItem(item) {
   const aiMode = latest.settings?.mode === 'ai';
   const busy = BUSY_STATES.has(status?.state);
 
-  // 버튼 이름은 목록·패널과 맞춘다. 받아쓰기가 끝난 강의에 '지금 요약'이 떠서 무엇을 하는지 알 수 없었고,
-  // 원문만 모드에서는 'HTML 받기'와 같은 일을 하는 버튼이 하나 더 보였다.
-  if (stateKey === 'awaiting_confirmation' && aiMode) {
-    actions.appendChild(makeBtn('검토하기', 'btn--primary', async () => {
-      report(await callBg('openConfirm', { contentId: item.contentId, force: false }), '확인 화면 열기');
-    }));
-  } else if (transcribed && aiMode) {
-    const runBtn = makeBtn(hasSummary ? '요약 다시 만들기' : '확인하고 저장', 'btn--primary', async () => {
-      report(await callBg('openConfirm', { contentId: item.contentId, force: hasSummary }), '확인 화면 열기');
+  // 버튼 이름은 목록·패널과 맞춘다. 받아쓰기가 끝난 강의에 '지금 요약'이 떠서 무엇을 하는지 알 수 없었다.
+  // 받아쓰기가 끝난 강의는 'HTML 받기'만 둔다(목록·패널과 같음, 사용자 결정). AI 요약은 받은 HTML의 '요약노트 만들기'에서
+  // 시작하고, 이미 요약이 있는 강의만 여기서 '요약 다시 만들기'를 할 수 있다.
+  const rerun = transcribed && aiMode && hasSummary;
+  if (rerun) {
+    const runBtn = makeBtn('요약 다시 만들기', 'btn--primary', async () => {
+      report(await callBg('openConfirm', { contentId: item.contentId, force: true }), '확인 화면 열기');
     });
-    if (hasSummary) runBtn.title = '새로 요약하면 AI 사용량을 다시 씁니다. 보내기 전에 확인 화면이 떠요.';
+    runBtn.title = '새로 요약하면 AI 사용량을 다시 씁니다. 보내기 전에 확인 화면이 떠요.';
     if (!opened) { runBtn.disabled = true; runBtn.title = '이 강의를 한 번 이상 열어본 뒤에 사용할 수 있어요.'; }
     actions.appendChild(runBtn);
   } else if (!transcribed && !busy) {
@@ -231,17 +229,18 @@ function buildLectureItem(item) {
     actions.appendChild(runBtn);
   }
   if (hasSummary || transcribed) {
-    const dl = makeBtn(hasSummary ? '다운로드' : 'HTML 받기', 'btn--ghost', async () => {
+    // 다른 주 동작이 없으면 이 버튼이 주 동작이다(목록·패널의 'HTML 받기'처럼 채운 버튼).
+    const dl = makeBtn(hasSummary ? '다운로드' : 'HTML 받기', rerun ? 'btn--ghost' : 'btn--primary', async () => {
       dl.disabled = true;
       const res = await callBg('download', { contentId: item.contentId });
       dl.disabled = false;
       if (res.ok === false) report(res, '다운로드');
-      else showTemp(el('libraryResult'), res.pending ? '저장 위치를 고르는 창이 열렸어요. 위치를 고르면 저장돼요.' : '다운로드 폴더의 KLAS요약에 저장했어요.');
+      else showTemp(el('libraryResult'), res.pending ? '저장 위치를 고르는 창이 열렸어요. 위치를 고르면 저장돼요.' : res.savedPath ? '설정한 저장 폴더에 저장했어요.' : '다운로드 폴더의 KLAS요약에 저장했어요.');
     });
     if (!hasSummary) dl.title = 'AI 요약 없이 받아쓰기 원문으로 HTML을 받습니다.';
     actions.appendChild(dl);
   }
-  if (Number.isInteger(status?.downloadId)) {
+  if (Number.isInteger(status?.downloadId) || typeof status?.savedPath === 'string') {
     const folder = makeBtn('폴더 열기', 'btn--ghost', async () => {
       report(await callBg('showDownload', { contentId: item.contentId }), '폴더 열기');
     });
@@ -350,6 +349,18 @@ function gatherSettingsFromForm() {
   return { ...latest.settings, provider, claudeModel, codexModel, preset, asrConsent, confirmBeforeSend, motion };
 }
 
+// 저장 위치: 폴더는 연결 프로그램이 띄운 이 PC의 선택 창으로 고른다(확장은 다운로드 폴더 밖에 쓸 수 없다).
+const DEFAULT_SAVE_LABEL = '다운로드 폴더 › KLAS요약';
+function showSaveDir(r) {
+  el('saveDirPath').textContent = r?.dir || DEFAULT_SAVE_LABEL;
+  el('resetSaveDir').hidden = !r?.dir;
+  if (r?.dir && r.exists === false) el('saveDirState').textContent = '이 폴더를 찾지 못했어요. 옮기거나 지웠다면 폴더를 다시 고르거나 기본 위치로 바꿔 주세요.';
+}
+async function saveDirStatus() {
+  const r = await callBg('saveDirStatus');
+  if (r.ok === false) { showSaveDir(null); el('saveDirState').textContent = r.error || ''; return; }
+  showSaveDir(r);
+}
 async function groqStatus(){const r=await callBg('groqStatus');el('groqState').textContent=r.ok===false?'연결 프로그램 확인 필요: '+r.error:r.configured?'Groq 키 저장됨 · 연결 테스트를 눌러 확인하세요.':'Groq API 키가 없습니다.';}
 function wireEvents() {
   // 전체 삭제는 팝업 없이 두 번 눌러야 지운다(사이드패널과 같은 방식).
@@ -382,6 +393,24 @@ function wireEvents() {
   });
   el('testGroq').addEventListener('click',async e=>{if(!e.isTrusted)return;el('groqState').textContent='Groq 연결 확인 중…';const r=await callBg('testGroq');el('groqState').textContent=r.ok===false?'연결 실패: '+r.error:'Groq 연결 성공 · '+r.model+' 사용 가능. 음성 인식 품질은 실제 강의 처리 후 확인할 수 있습니다.';});
   el('removeGroqKey').addEventListener('click',async e=>{if(!e.isTrusted)return;el('groqApiKey').value='';const r=await callBg('removeGroqKey');el('groqState').textContent=r.ok===false?r.error:r.configured?'파일의 키는 삭제됐지만 환경 변수 키가 남아 있습니다.':'Groq 키를 삭제했습니다.';});
+  el('pickSaveDir').addEventListener('click', async (e) => {
+    if (!e.isTrusted) return;
+    const btn = el('pickSaveDir');
+    btn.disabled = true;
+    el('saveDirState').textContent = '폴더 선택 창을 열었어요. 창이 안 보이면 작업 표시줄(Dock)을 확인해 주세요.';
+    const r = await callBg('pickSaveDir');
+    btn.disabled = false;
+    if (r.ok === false) { el('saveDirState').textContent = r.error || '폴더를 고르지 못했어요.'; return; }
+    el('saveDirState').textContent = r.cancelled ? '폴더 선택을 취소했어요.' : '이제 이 폴더에 저장해요.';
+    showSaveDir(r);
+  });
+  el('resetSaveDir').addEventListener('click', async (e) => {
+    if (!e.isTrusted) return;
+    const r = await callBg('clearSaveDir');
+    if (r.ok === false) { el('saveDirState').textContent = r.error || '바꾸지 못했어요.'; return; }
+    el('saveDirState').textContent = '기본 위치(다운로드 폴더 › KLAS요약)에 저장해요.';
+    showSaveDir(r);
+  });
   el('detectBtn').addEventListener('click', async (e) => {
     if (!e.isTrusted) return;
     el('detectResult').textContent = '감지 중…';
@@ -456,7 +485,7 @@ function init() {
   applyConnBanner();
   wireEvents();
   if (hasRuntime()) {
-    refresh().then(()=>Promise.all([loadCodexModels(),groqStatus()]));
+    refresh().then(()=>Promise.all([loadCodexModels(),groqStatus(),saveDirStatus()]));
     // 주기적 폴링 없음: 백그라운드의 stateChanged 브로드캐스트와 탭 재표시 시점에만 갱신한다.
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) refresh();

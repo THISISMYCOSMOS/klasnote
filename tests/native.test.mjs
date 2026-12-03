@@ -54,3 +54,10 @@ test('the host reports the bundled extension version so an old host left behind 
   assert.match(hostUpdateHint(msg,'0.1.5','0.1.7'),/옛 버전\(0\.1\.5\)/);
   assert.equal(hostUpdateHint(msg,undefined,undefined),msg);
 });
+test('save-folder commands answer over the real protocol, and a large HTML message is read whole',async()=>{
+  const st=await request({cmd:'saveDirStatus'});assert.equal(st.ok,true);assert.ok(st.dir===null||typeof st.dir==='string');assert.equal(typeof st.exists,'boolean');
+  // 6 MB짜리 메시지는 여러 조각으로 온다. 끝까지 읽어야 답이 오고, 잘못된 이름은 아무것도 쓰지 않고 거절된다.
+  const r=await request({cmd:'saveHtml',folder:'..',name:'x',html:'<p>'+'가'.repeat(2_000_000)+'</p>'});
+  assert.equal(r.ok,false);assert.ok(['SAVE_DIR_MISSING','SAVE_DIR_GONE','SAVE_NAME'].includes(r.code),r.code);
+  const v=await request({cmd:'revealSaved',path:'/etc/passwd'});assert.equal(v.ok,false);assert.equal(v.code,'SAVE_NOT_FOUND');
+});

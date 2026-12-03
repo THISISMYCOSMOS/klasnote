@@ -155,6 +155,20 @@ select {
 .privacy-list li { margin: 6px 0; }
 .privacy-list li::marker { color: var(--burgundy); }
 
+.save-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--note-bg);
+}
+.save-path__label { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.save-path__value { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+
 .actions-row {
   display: flex;
   justify-content: center;

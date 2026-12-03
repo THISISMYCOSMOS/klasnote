@@ -149,7 +149,9 @@ async function doSummarize() {
   }
 
   sentOnce = true;
-  setStatus('완료되었습니다. 다운로드가 시작됩니다.', 'ok');
+  // 설정에서 고른 저장 폴더에 쓸 때는 다운로드가 아니라 바로 저장된다. 그 폴더에 못 쓰면 요약은 남아 있으니 다시 받게 한다.
+  if (res.error) setStatus(`요약은 만들었지만 HTML을 저장하지 못했어요: ${res.error}`, 'error');
+  else setStatus(res.savedPath ? '완료되었습니다. 설정한 저장 폴더에 저장했어요.' : '완료되었습니다. 다운로드가 시작됩니다.', 'ok');
   scene?.setState('success', { holdMs: 5000 });
   cancelBtn.disabled = false;
   cancelBtn.textContent = '닫기';
@@ -165,7 +167,7 @@ async function doRedownload() {
   if (res.ok === false) {
     setStatus(`다운로드 실패: ${res.error || ''}`, 'error');
   } else {
-    setStatus('다운로드를 다시 시작했습니다.', 'ok');
+    setStatus(res.savedPath ? '설정한 저장 폴더에 다시 저장했어요.' : '다운로드를 다시 시작했습니다.', 'ok');
   }
 }
 

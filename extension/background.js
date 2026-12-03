@@ -91,12 +91,19 @@ export function downloadNames(meta,rawTitle,id){
   const prefix=week&&!title.replace(/\s+/g,'').startsWith(week)?week+'_':'';
   return [`KLAS요약/${course}/${prefix}${title}.html`,`klasnote-${week?meta.week+'w_':''}${id}.html`];
 }
+// 설정에서 고른 저장 폴더에 쓸 때의 이름: 그 폴더 안의 <과목>/<파일>.html (KLAS요약 폴더는 만들지 않는다).
+export function folderNames(meta,rawTitle){const [,folder,file]=downloadNames(meta,rawTitle,'').at(0).split('/');return {folder,name:file.replace(/\.html$/,'')};}
+// 옛 연결 프로그램은 저장 위치 명령을 모른다. 그 경우 install을 다시 하라고 안내한다.
+const saveHostError=e=>/알 수 없는 명령/.test(String(e?.message))?Object.assign(new Error('연결 프로그램이 옛 버전이라 저장 위치를 쓸 수 없어요. 받은 ZIP 폴더에서 install을 다시 실행한 뒤 다시 시도하세요.'),{code:'HOST_OLD'}):e;
 async function download(id){
   const s=await allowed(id);
   const cached=await engine('getSummary',{contentId:id});
   const item=s.settings.mode==='ai'?cached.item:null;
+  // 설정에서 저장 폴더를 골랐으면 연결 프로그램이 그 폴더에 쓴다(확장은 다운로드 폴더 밖에 쓸 수 없다).
+  const {saveDir}=await chrome.storage.local.get('saveDir');
+  const report=asText=>engine('report',{contentId:id,asText,summary:item?.summary??null,meta:{aiLabel:item?.aiLabel??'AI 요약 없음',createdAt:item?.createdAt??Date.now()}});
   let r;
-  try{r=await engine('report',{contentId:id,summary:item?.summary??null,meta:{aiLabel:item?.aiLabel??'AI 요약 없음',createdAt:item?.createdAt??Date.now()}});}
+  try{r=await report(!!saveDir);}
   catch(e){
     // 상태는 완료인데 이 Chrome 저장소에 받아쓰기가 없으면(다른 프로필에서 처리했거나 지워진 경우) 다시 받아쓰도록 안내한다.
     if(!/아직 받아쓰기가 끝나지 않았습니다/.test(String(e.message)))throw e;
@@ -104,6 +111,19 @@ async function download(id){
     throw new Error('이 Chrome에 저장된 받아쓰기가 없습니다. "지금 요약"을 누르면 다시 받아씁니다.');
   }
   const meta=s.metadata[id]??{};
+  if(saveDir){
+    try{
+      if(typeof r.html!=='string')throw new Error('HTML을 만들지 못했어요.');
+      const w=await nativeCall({cmd:'saveHtml',...folderNames(meta,r.title),html:r.html});
+      await patch(id,{savedPath:w.path,downloadId:null});
+      return {savedPath:w.path,outcome:'complete'};
+    }catch(e){
+      // 연결 프로그램에 저장 폴더가 없으면(설정 파일이 지워짐 등) 기본 위치(다운로드 폴더)로 받는다.
+      if(e?.code!=='SAVE_DIR_MISSING')return {outcome:'failed:'+(e?.code||'SAVE'),error:saveHostError(e).message};
+      await chrome.storage.local.remove('saveDir');
+      r=await report(false);
+    }
+  }
   if(typeof r.url!=='string'||!r.url.startsWith('blob:'+SELF.slice(0,-1)+'/'))throw new Error('다운로드 주소 오류');
   // Chrome이 경로를 거부하면('Invalid filename': OS가 한글 폴더 이름을 못 쓰는 설정, 너무 긴 경로 등) 영문 이름으로 한 번 더 받는다.
   // 전에는 이 영어 오류가 그대로 학생에게 보였다(E2E 실측).
@@ -117,7 +137,7 @@ async function download(id){
   // '다운로드 전에 저장 위치 묻기'를 켠 Chrome은 saveAs:false여도 저장 창을 띄운다. 요청만 보고 '저장했어요'라고
   // 하면 창을 닫은 학생에게 파일 없이 'HTML 저장됨'이 남았다(E2E 실측). 잠깐 기다려 실제 결과를 돌려준다.
   const outcome=await settleDownload(downloadId);
-  if(outcome==='complete'||outcome==='pending')await patch(id,{downloadId});
+  if(outcome==='complete'||outcome==='pending')await patch(id,{downloadId,savedPath:null});
   return {downloadId,outcome};
 }
 function settleDownload(downloadId,ms=3000){
@@ -138,7 +158,10 @@ chrome.downloads?.onChanged?.addListener(d=>{
 });
 // 마지막으로 받은 HTML을 파일 탐색기(Finder)에서 보여 준다. 파일을 옮기거나 지웠으면 다시 받으라고 안내한다.
 async function showDownload(id){
-  const d=(await state()).statuses[id]?.downloadId;
+  const st=(await state()).statuses[id];
+  // 설정한 저장 폴더에 받은 파일은 연결 프로그램이 탐색기(Finder)에서 보여 준다.
+  if(typeof st?.savedPath==='string'){try{await nativeCall({cmd:'revealSaved',path:st.savedPath});}catch(e){throw saveHostError(e);}return {};}
+  const d=st?.downloadId;
   if(!Number.isInteger(d))throw new Error('받은 HTML이 없어요. 먼저 HTML을 받으세요.');
   const [item]=await chrome.downloads.search({id:d});
   if(!item?.exists||item.state!=='complete')throw new Error('파일을 찾지 못했어요. 옮기거나 지웠다면 HTML을 다시 받으세요.');
@@ -148,14 +171,15 @@ async function showDownload(id){
 const READY=new Set(['done','awaiting_confirmation']);
 const needsReview=st=>READY.has(st?.state)&&st?.rawSaved!==true;
 // 요약은 저장됐는데 저장 창을 닫았거나 저장이 실패한 경우: 완료로 두되 HTML이 없다고 알린다(다시 받기는 무료).
-const savedStep=(r,ok)=>r.outcome==='complete'?ok:r.outcome==='pending'?'HTML 저장 위치를 고르는 중':'요약은 저장됨 · HTML은 저장하지 않았어요 (HTML 다시 저장 가능)';
+const savedStep=(r,ok)=>r.outcome==='complete'?ok:r.outcome==='pending'?'HTML 저장 위치를 고르는 중':r.error?'요약은 저장됨 · 설정한 저장 폴더에 쓰지 못했어요 (설정 › 저장 위치 확인 후 HTML 다시 저장)':'요약은 저장됨 · HTML은 저장하지 않았어요 (HTML 다시 저장 가능)';
 async function downloadFromList(id){
   const r=await download(id);
+  if(r.error)throw new Error(r.error);
   if(r.outcome==='cancelled')throw new Error('저장을 취소했어요. 다시 받으려면 HTML 받기를 누르세요.');
   if(r.outcome.startsWith('failed:'))throw new Error(`HTML을 저장하지 못했어요 (${r.outcome.slice(7)}). 다운로드 폴더와 남은 저장 공간을 확인해 주세요.`);
   const pending=r.outcome==='pending';
   await mutate(s=>{const st=s.statuses[id];if(st)s.statuses[id]={...st,...(pending?{rawPending:r.downloadId}:READY.has(st.state)?{rawSaved:true,rawPending:null}:{}),updatedAt:Date.now()};});
-  return {downloadId:r.downloadId,pending};
+  return {downloadId:r.downloadId,pending,...(r.savedPath?{savedPath:r.savedPath}:{})};
 }
 async function enqueue(id,{auto=false,force=false}={}){
   const s=await allowed(id);deleted.delete(id);
@@ -226,7 +250,7 @@ async function afterTranscription(id){
   // 받아쓰기 완료만으로 요약·HTML 생성·CLI 감지를 시작하지 않는다. 사용자가 강의를 선택한 뒤 prepare/summarize한다.
   await patch(id,{intent:null,ticket:null,state:'done',step:'받아쓰기 완료'});
 }
-// '지금 요약'·'다시 시도': 받아쓰기가 아직이면 확인 화면 없이 처리만 시작한다. 끝나면 목록·패널에 '확인하고 저장'이 뜬다.
+// '지금 요약'·'다시 시도': 받아쓰기가 아직이면 확인 화면 없이 처리만 시작한다. 끝나면 목록·패널에 'HTML 받기'가 뜬다.
 // 요약 노트는 완료된 강의를 사용자가 선택할 때만 만든다.
 async function startProcessing(id){
   const s=await state();
@@ -341,6 +365,13 @@ export async function route(m,sender){
     if(p.state==='done')afterTranscription(id).catch(e=>patch(id,{state:'error',error:String(e.message||e),intent:null}));return {};
   }
   if(role==='ui'){
+    // 저장 위치는 설정 화면에서만 바꾼다. 폴더는 연결 프로그램이 띄운 이 PC의 선택 창으로만 고르고, 여기에는 표시·경로 선택용 사본만 둔다.
+    if(['saveDirStatus','pickSaveDir','clearSaveDir'].includes(m.type)){
+      if(new URL(sender.url).pathname!=='/options.html')throw new Error('저장 위치는 설정 화면에서만 바꿀 수 있습니다.');
+      let r;try{r=await nativeCall({cmd:m.type});}catch(e){throw saveHostError(e);}
+      if(typeof r.dir==='string'&&r.dir)await chrome.storage.local.set({saveDir:r.dir});else await chrome.storage.local.remove('saveDir');
+      return {dir:typeof r.dir==='string'?r.dir:null,exists:r.exists===true,cancelled:r.cancelled===true};
+    }
     if(['groqStatus','saveGroqKey','removeGroqKey','testGroq'].includes(m.type)){
       if(new URL(sender.url).pathname!=='/options.html')throw new Error('Groq 키는 설정 화면에서만 관리할 수 있습니다.');
       if(m.type==='groqStatus')return nativeCall({cmd:'groqStatus'});

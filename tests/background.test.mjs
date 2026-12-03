@@ -5,22 +5,22 @@ import {DEFAULT_SETTINGS,classifySender,safeName,parseSummary,cleanSettings,chec
 
 const id='0123456789abcdef',ext='klihhclhnhhmldcbnkpampimkjafmbdm',self=`chrome-extension://${ext}/`;
 const ui={id:ext,url:self+'confirm.html?id='+id,tab:{id:1}};
-let nativeFail=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
+let nativeLog=[],nativeHandler=null,nativeFail=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
 let data,nativeCount,downloads,cache,pack,engineCount,nativeDelay=5,downloadFailures=0,panelOpens=[],lectureState='done',enqueueCount=0;
 const clone=v=>structuredClone(v);
 const summary={overview:'개요',slides:[{s:1,summary:['핵심'],comment:'설명'}],exam:['점검'],corrections:[]};
 function reset(){data={settings:{...DEFAULT_SETTINGS,consent:true,asrConsent:true,mode:'ai',provider:'claude'},opened:{[id]:1},statuses:{},metadata:{[id]:{course:'과목',title:'강의'}}};nativeCount=0;downloads=0;cache=null;engineCount=0;pack={prompt:'강의: 테스트',images:[],slideCount:1,estimate:{total:2000}};}
 reset();
 globalThis.chrome={
-  storage:{local:{get:async()=>clone(data),set:async v=>{data=clone(v);}}},
+  storage:{local:{get:async()=>clone(data),set:async v=>{data={...data,...clone(v)};},remove:async k=>{for(const x of [k].flat())delete data[x];}}},
   runtime:{id:ext,getURL:p=>self+p,lastError:null,onMessage:{addListener(){}},onInstalled:{addListener(){}},
     getContexts:async()=>[{documentUrl:self+'offscreen.html'}],
     sendMessage:async m=>{
       if(m.target!=='offscreen')return;
       engineCount++;
-      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
+      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:m.asText?{ok:true,html:'<html>x</html>',title:'CON'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
     },
-    connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;timer=setTimeout(()=>onMessage(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}}),nativeDelay);}};},
+    connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;nativeLog.push(m);timer=setTimeout(()=>onMessage(nativeHandler?.(m)??(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}})),nativeDelay);}};},
   },
   downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;},
     search:async q=>[{id:q.id,exists:true,state:downloadState,error:downloadError}],onChanged:{addListener(fn){downloadListeners.add(fn);},removeListener(fn){downloadListeners.delete(fn);}}},
@@ -28,7 +28,7 @@ globalThis.chrome={
 };
 let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[],engineCancelFail=false;
 chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);panelSeq.push('open');},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);panelSeq.push('set:'+options.path);}};
-const {route,friendlyError,downloadNames}=await import('../extension/background.js');
+const {route,friendlyError,downloadNames,folderNames}=await import('../extension/background.js');
 const send=(type,extra={})=>route({type,...extra},ui);
 
 test('strict sender routes reject external and lookalike pages',()=>{
@@ -318,6 +318,7 @@ test('queue timing, the toolbar badge and "open folder" follow the lecture statu
  reset();
  const badge=[],shown=[];let exists=true;
  chrome.action={setBadgeText:async o=>{badge.push(o.text);},setBadgeBackgroundColor:async()=>{},setTitle:async()=>{}};
+ const {search:baseSearch,show:baseShow}=chrome.downloads;
  chrome.downloads.search=async q=>[{id:q.id,exists,state:'complete'}];chrome.downloads.show=d=>{shown.push(d);};
  const engineSender={id:ext,url:self+'offscreen.html'};
  try{
@@ -334,7 +335,7 @@ test('queue timing, the toolbar badge and "open folder" follow the lecture statu
   const downloadId=data.statuses[id].downloadId;assert.ok(Number.isInteger(downloadId));
   await send('showDownload',{contentId:id});assert.deepEqual(shown,[downloadId]);
   exists=false;await assert.rejects(send('showDownload',{contentId:id}),/파일을 찾지 못했어요/);assert.deepEqual(shown,[downloadId]);
- }finally{delete chrome.action;delete chrome.downloads.search;delete chrome.downloads.show;}
+ }finally{delete chrome.action;chrome.downloads.search=baseSearch;if(baseShow)chrome.downloads.show=baseShow;else delete chrome.downloads.show;}
 });
 
 test('deleting removes the record and hides the lecture; delete all skips lectures being processed',async()=>{
@@ -370,4 +371,48 @@ test('file names do not repeat the week when the KLAS title already starts with 
  // 14주차 강의 제목이 '1'로 시작해도 1주차로 착각하지 않는다.
  assert.equal(downloadNames({course:'과목',week:1},'14주차 복습',id)[0],'KLAS요약/과목/1주차_14주차 복습.html');
  assert.deepEqual(downloadNames({},'제목',id),['KLAS요약/과목 미지정/제목.html',`klasnote-${id}.html`]);
+});
+test('a save folder chosen in settings is written by the native host, and 폴더 열기 shows it there',async()=>{
+  reset();nativeLog=[];const opt={id:ext,url:self+'options.html'},file='/home/me/수업/과목/_CON.html';
+  nativeHandler=m=>m.cmd==='pickSaveDir'?{ok:true,dir:'/home/me/수업',exists:true,cancelled:false}:m.cmd==='saveHtml'?{ok:true,path:file}:m.cmd==='revealSaved'?{ok:true}:m.cmd==='clearSaveDir'?{ok:true,dir:null,exists:false}:null;
+  try{
+    // 폴더는 설정 화면에서만 바꾼다(확인 화면·목록에서 온 요청은 거부).
+    await assert.rejects(route({type:'pickSaveDir'},ui),/설정 화면/);assert.equal(nativeLog.length,0);
+    assert.deepEqual(await route({type:'pickSaveDir'},opt),{dir:'/home/me/수업',exists:true,cancelled:false});
+    assert.equal(data.saveDir,'/home/me/수업');
+    data.statuses[id]={state:'done',transcribed:true,downloadId:7};
+    const r=await send('download',{contentId:id});
+    assert.equal(r.savedPath,file);assert.equal(r.pending,false);assert.equal(downloads,0,'Chrome 다운로드를 쓰지 않는다');
+    // 확장은 과목 폴더와 파일 이름만 보낸다(경로는 호스트가 정한다).
+    const save=nativeLog.find(m=>m.cmd==='saveHtml');
+    assert.deepEqual(Object.keys(save).sort(),['cmd','folder','html','name']);
+    assert.deepEqual([save.folder,save.name,save.html],['과목','_CON','<html>x</html>']);
+    assert.equal(data.statuses[id].savedPath,file);assert.equal(data.statuses[id].downloadId,null);assert.equal(data.statuses[id].rawSaved,true);
+    await send('showDownload',{contentId:id});assert.deepEqual(nativeLog.at(-1),{cmd:'revealSaved',path:file});
+    // 기본 위치로 돌리면 다시 Chrome 다운로드(다운로드 폴더 › KLAS요약)로 받고, 폴더 열기도 그 파일을 가리킨다.
+    await route({type:'clearSaveDir'},opt);assert.equal(data.saveDir,undefined);
+    const d=await send('download',{contentId:id});assert.equal(downloads,1);assert.equal(d.savedPath,undefined);
+    assert.equal(data.statuses[id].savedPath,null);assert.equal(data.statuses[id].downloadId,1);
+  }finally{nativeHandler=null;}
+});
+test('a missing or unwritable save folder never silently loses the HTML',async()=>{
+  reset();nativeLog=[];data.saveDir='/gone';data.statuses[id]={state:'done',transcribed:true};
+  // 폴더가 지워졌으면 이유와 할 일을 알리고, 다운로드로 몰래 바꾸지 않는다.
+  nativeHandler=m=>m.cmd==='saveHtml'?{ok:false,code:'SAVE_DIR_GONE',error:'설정한 저장 폴더를 찾지 못했어요 (/gone).'}:null;
+  try{
+    await assert.rejects(send('download',{contentId:id}),/찾지 못했어요/);assert.equal(downloads,0);assert.equal(data.statuses[id].rawSaved,undefined);
+    // AI 요약 뒤 저장이 실패해도 요약은 남고, 단계 문구가 저장 폴더 문제를 알려 준다.
+    const ready=await send('prepareNote',{contentId:id});const r=await send('summarize',{contentId:id,requestId:ready.requestId});
+    assert.match(r.error,/찾지 못했어요/);assert.equal(data.statuses[id].state,'complete');assert.match(data.statuses[id].step,/저장 폴더에 쓰지 못했어요/);assert.ok(cache);
+    // 연결 프로그램에 저장 폴더 설정이 없으면(설정 파일이 지워짐) 기본 위치로 받고 사본을 지운다.
+    nativeHandler=m=>m.cmd==='saveHtml'?{ok:false,code:'SAVE_DIR_MISSING',error:'저장 폴더가 정해져 있지 않아요.'}:null;
+    const before=downloads;const d=await send('download',{contentId:id});assert.equal(downloads,before+1);assert.equal(d.pending,false);assert.equal(data.saveDir,undefined);
+    // 옛 연결 프로그램은 저장 위치 명령을 모른다: install을 다시 하라고 안내한다.
+    nativeHandler=()=>({ok:false,error:'알 수 없는 명령'});
+    await assert.rejects(route({type:'saveDirStatus'},{id:ext,url:self+'options.html'}),/install을 다시/);
+  }finally{nativeHandler=null;}
+});
+test('save folder names are one level each: course folder and file name only',()=>{
+  assert.deepEqual(folderNames({course:'운영체제',week:4},'메모리 관리'),{folder:'운영체제',name:'4주차_메모리 관리'});
+  assert.deepEqual(folderNames({course:'../..'},'a/b'),{folder:'.._',name:'a_b'});
 });

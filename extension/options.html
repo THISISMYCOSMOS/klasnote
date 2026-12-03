@@ -90,6 +90,14 @@
       <p id="saveResult" class="hint" aria-live="polite"></p>
     </section>
 
+    <section class="card" aria-labelledby="save-h">
+      <h2 id="save-h">저장 위치</h2>
+      <p class="hint">HTML 받기와 요약 노트를 저장할 폴더예요. 그 안에 과목별 폴더가 만들어져요.</p>
+      <p class="save-path"><span class="save-path__label">지금 저장 위치</span><span id="saveDirPath" class="save-path__value">다운로드 폴더 › KLAS요약</span></p>
+      <div class="actions-row"><button id="pickSaveDir" class="btn btn--primary" type="button">폴더 선택</button><button id="resetSaveDir" class="btn btn--ghost" type="button" hidden>기본 위치로</button></div>
+      <p id="saveDirState" class="hint" role="status" aria-live="polite"></p>
+    </section>
+
     <section class="card" aria-labelledby="privacy-h">
       <h2 id="privacy-h">개인정보</h2>
       <p id="consentState" class="hint"></p>

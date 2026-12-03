@@ -8,5 +8,6 @@ extension/vendor/
 .env.*
 .codex/
 groq-config.json
+save-config.json
 /샘플*.html
 dist/

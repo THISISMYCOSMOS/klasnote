@@ -24,7 +24,6 @@ function el(id) { return document.getElementById(id); }
 
 let scene;
 let helpOpen = false;
-let aiMode = false; // 원문만 모드에서는 '확인하고 저장'이 'HTML 받기'와 같은 일을 해서 숨긴다.
 const pending = new Set(); // 응답 대기 중인 contentId (중복 클릭 방지)
 let lastQueue = []; // 받아쓰기 대기열 순서(getState의 queue)
 // 접어 둔 과목. 이 브라우저에만 기억한다(저장소가 막혀 있으면 이번 화면에서만 유지).
@@ -78,9 +77,10 @@ function mascotStateFor(statuses) {
 function actionFor(contentId, status) {
   if (!status?.state) return { label: '지금 요약', type: 'startProcessing', payload: { contentId } };
   switch (status.state) {
+    // 받아쓰기가 끝난 강의는 아래 'HTML 받기'만 둔다(KLAS 목록과 같음). AI 요약은 받은 HTML의 '요약노트 만들기'에서 시작한다.
     case 'awaiting_confirmation':
     case 'done':
-      return aiMode ? { label: '확인하고 저장', type: 'openConfirm', payload: { contentId, force: false } } : null;
+      return null;
     case 'paused':
     case 'error':
       return { label: '다시 시도', type: 'startProcessing', payload: { contentId } };
@@ -189,7 +189,7 @@ function buildItem(contentId, status, metadata, opened) {
   }
 
   // 마지막으로 받은 HTML을 파일 탐색기에서 보여 준다.
-  if (opened && Number.isInteger(status?.downloadId)) {
+  if (opened && (Number.isInteger(status?.downloadId) || typeof status?.savedPath === 'string')) {
     const folder = document.createElement('button');
     folder.type = 'button';
     folder.className = 'sp-mini-btn sp-mini-btn--ghost';
@@ -305,7 +305,6 @@ async function refresh() {
   }
   setBanner('연결됨', 'ok');
   const settings = res.settings || {};
-  aiMode = settings.mode === 'ai';
   const needsSetup = settings.consent !== true;
 
   el('setupCard').hidden = !needsSetup;

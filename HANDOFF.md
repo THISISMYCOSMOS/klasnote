@@ -9,7 +9,7 @@
 - **받아쓰기는 사용자 본인의 Groq Free 계정 API 키로 Groq(`whisper-large-v3-turbo`)에 압축 음성(M4A)을 보낸다.** 이 PC에서 음성 인식 모델을 돌리지 않는다. 설정 화면의 Groq 음성 전송 동의(`asrConsent`)가 없거나 키가 없으면 `enqueue`가 거부한다. 개발자 공용 키는 없다.
 - 받아쓰기가 끝나도 AI 호출·HTML 다운로드·CLI 감지는 자동으로 시작하지 않는다(`afterTranscription`은 상태만 `done`으로 바꾼다). 결과는 사용자가 고를 때만 만든다.
   - **원문 HTML 받기**: 받아쓰기가 끝난 강의는 AI 없이 HTML을 받을 수 있다(KLAS 목록 `HTML 받기`, 사이드패널 `HTML 받기`). 요약이 오류로 끝나도 받아쓰기 완료 표시(`transcribed`)가 남아 있어 원문 HTML은 계속 받을 수 있다.
-  - **요약 노트**: AI 모드에서 `확인하고 저장`을 눌러 전송량을 확인한 뒤에만 AI를 호출한다(기본 `confirmBeforeSend`=true).
+  - **요약 노트**: AI 모드에서 받은 HTML의 `요약노트 만들기`(→ `note-launch.html` → `confirm.html?note=1`)로 전송량을 확인한 뒤에만 AI를 호출한다(기본 `confirmBeforeSend`=true). 받아쓰기가 끝난 강의의 목록·패널·설정 버튼은 `HTML 받기`만 둔다(2026-12-03 사용자 결정, 전에 있던 `확인하고 저장`·`검토하기`는 뺐다). 이미 요약이 있는 강의의 `요약 다시 만들기`는 설정의 강의 기록에 남겼다.
 - 요약 AI는 사용자의 로그인된 `claude` 또는 `codex` CLI(native messaging). 요약용 API 키는 쓰지 않는다. 기본값(`policy.js` DEFAULT_SETTINGS): 모드 `local`, Claude `claude-opus-5-5`(선택: haiku/sonnet/opus/claude-opus-5-5), Codex `gpt-6-sol`(이 PC의 Codex 모델 목록에 있는 다른 모델도 선택 가능), 프리셋 `standard`.
 - 산출물은 강의당 자체 완결 HTML 한 파일: 슬라이드 이미지 + 교수님 원문(슬라이드별) + (AI 모드일 때) 강의 전체 핵심·시험 포인트. 보기 전환 함께/요약만/원문만, AI 교정은 `<mark>`, 의심 구간은 물결 밑줄. 슬라이드별 AI 요약은 만들지 않는다(`summary.slides=[]`).
 - 출석·진도·인증은 조작하지 않는다. KLAS Helper의 `bypassCertification`은 쓰지 않는다.
@@ -47,7 +47,7 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 | `src/core/pack.js · report.js` | AI 입력 구성(`SYSTEM`, `SUMMARY_FORMAT=lecture-points-v2`), 자체 완결 HTML(CSP 메타, 교정은 발화 단위) |
 | `extension/content/*` | `klas-list-main.js`(MAIN 월드, Vue 읽기 전용) → `klas-list.js`(닫힌 Shadow DOM 컨트롤: 자동 처리·지금 요약·HTML 받기·상태), `klas-status.js`, `kw-player.js` |
 | `extension/{sidepanel,options,consent,confirm}.*`, `campus.*`, `ui.css`, `note-launch.*` | UI. 설정에서 Groq 키 저장·삭제·연결 테스트(키는 `options.html` 발신자만 관리 가능). 상태 색은 `ui.css`의 `--st-*` 토큰(진행 파랑·확인 필요 노랑·완료 초록·오류 빨강·그 밖 회색)이고, 닫힌 Shadow DOM이라 토큰을 못 쓰는 `klas-list.js` 배지에 같은 값을 직접 적어 두었다. 한쪽을 바꾸면 둘 다 바꾼다 |
-| `native-host/host.mjs · groq.mjs · host.bat` | 네이티브 호스트. 명령: `groqStatus·groqSaveKey·groqRemoveKey·groqTest·transcribeGroq·codexModels·detect·test·summarize`. Groq 키는 호스트 폴더의 `groq-config.json`(평문 JSON)에 저장하며 응답에 포함하지 않는다. 환경변수 `GROQ_API_KEY`도 대체 경로로 허용 |
+| `native-host/host.mjs · groq.mjs · savedir.mjs · host.bat` | 네이티브 호스트. 명령: `groqStatus·groqSaveKey·groqRemoveKey·groqTest·transcribeGroq·codexModels·detect·test·summarize·saveDirStatus·pickSaveDir·clearSaveDir·saveHtml·revealSaved`. Groq 키는 호스트 폴더의 `groq-config.json`(평문 JSON)에 저장하며 응답에 포함하지 않는다. 환경변수 `GROQ_API_KEY`도 대체 경로로 허용. 저장 폴더(§6 R9)는 같은 폴더의 `save-config.json` |
 | `install.cmd` → `scripts/setup.mjs` | 정식 설치 경로(§7). `install.ps1`은 배포 ZIP에 포함되지 않는 옛 경로다(2026-10-05에 빠져 있던 `groq.mjs` 복사를 추가함, 실행 검증은 하지 않음) |
 | `tests/*.test.mjs`, `tools/` | Node 테스트(`npm test`). `tools/engine-harness.html`은 구 브라우저 Whisper 시절 하네스(`asrModel` 인자 등 옛 구조 기준)이며 현재 구조에서 동작하는지는 확인하지 않았다 |
 
@@ -73,13 +73,14 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 | R6 | 강의 내용이 Anthropic/OpenAI로 나감, 열지 않은 강의 요약, 학교 규정 | 첫 실행 동의 화면, 로컬 전용 모드, 열어 본 강의만 허용. **새로 Groq로 음성이 나가므로 `asrConsent` 별도 동의**가 필요하다. 학교·강좌의 AI 이용 허용 여부와 배포·마스코트 사용 승인은 확인되지 않았다 |
 | R7 | 같은 확장 키를 쓰는 복제 확장이 호스트를 범용 프록시로 사용 | 호스트가 명령·실행 파일·API 주소를 고정, 프롬프트 접두어 검사, `node.exe` 절대 경로 호스트 런처 |
 | R8 | 개발 서버 노출 | 127.0.0.1 바인드 등(개발용). `tools/`·`tmp/`는 배포 제외 |
+| R9 | 저장 폴더 기능(2026-12-03 사용자 요청)으로 호스트가 임의 경로에 쓰기·임의 파일 실행 | 폴더는 호스트가 띄운 OS 폴더 선택 창으로만 정하고 `save-config.json`에만 둔다(확장은 경로를 못 보냄). `pickSaveDir·clearSaveDir·saveDirStatus`는 `options.html` 발신자만. `saveHtml`은 과목·파일 이름을 한 단계 이름으로 검사하고 최종 경로가 고른 폴더 안인지 다시 확인, `.html`만 `wx`(덮어쓰기 없음)로 쓴다. 폴더가 없으면 다운로드 폴더로 바꾸지 않고 `SAVE_DIR_GONE`. `revealSaved`는 이미 있는 절대 경로 `.html`만 탐색기/Finder로 보여 준다(실행 안 함). Chrome 다운로드는 다운로드 폴더 밖에 못 쓰므로 이 경로가 필요했다. Windows·Mac 폴더 선택 창은 실기기 미확인 |
 개인 학습용 한정(공유 서버·공용 토큰 캐시 없음), 각 사용자가 본인 계정을 쓴다.
 
 ## 7. 설치 흐름 (코드 기준)
 - `install.cmd` → `scripts/setup.mjs --install-only`: `%LOCALAPPDATA%\KlasSummarizer`(Mac `~/Library/Application Support/KlasSummarizer`)에 `extension/`, `host.mjs`, `groq.mjs`, `host.bat`(`node.exe` 절대 경로), `host-config.json`, 소유 확인 파일을 쓰고, HKCU `Software\Google\Chrome\NativeMessagingHosts\com.klas_summarizer.host`를 등록한다(Mac은 NativeMessagingHosts 폴더). 다른 폴더·다른 호스트 등록이 있으면 보존하고 중단한다. 사용자는 `chrome://extensions`에서 설치된 `extension/` 폴더를 압축해제 로드한다.
 - 처음 설정: 동의 화면 → 설정에서 Groq 키 저장·음성 전송 동의 → (선택) Claude/Codex 로그인. `groq-config.json`은 호스트 폴더에 저장되며 `uninstall.ps1`이 폴더째 삭제한다.
 - `start.cmd` → `scripts/start.mjs`: 전용 Chrome 프로필로 확장을 연결하는 대체 경로(영구 등록 아님).
-- 패키지: `scripts/build-package.mjs`가 `native-host/groq.mjs`를 포함한다.
+- 패키지: `scripts/build-package.mjs`가 `native-host/groq.mjs`·`savedir.mjs`를 포함한다. `save-config.json`(저장 폴더)도 호스트 폴더에 생긴다.
 
 ## 8. 실측 (2026-10-05, 이 PC: Core Ultra 5 225H, 16 GB, Intel Arc 130T) 와 남은 일
 측정값

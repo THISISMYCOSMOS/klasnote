@@ -1,10 +1,12 @@
 // Chrome native messaging host: 확장의 요청을 받아 이 PC에 로그인된 claude 또는 codex CLI로 요약을 실행한다.
 // 보안 원칙
-// - 요약·Groq 받아쓰기·키 관리 명령만 받는다. 실행 파일·인자·API 주소는 여기서 고정한다.
+// - 요약·Groq 받아쓰기·키 관리·결과 HTML 저장 명령만 받는다. 실행 파일·인자·API 주소는 여기서 고정한다.
+//   결과 HTML은 학생이 이 PC의 폴더 선택 창으로 고른 폴더 안에만 쓴다(savedir.mjs).
 // - shell을 거치지 않고 실행 파일을 직접 띄운다. 강의 내용(프롬프트·이미지)은 인자가 아니라 stdin·임시 파일로만 넘긴다.
 // - CLI의 도구(파일 수정·명령 실행)는 끄거나 읽기 전용으로 둔다. 작업 폴더는 매번 새 빈 임시 폴더이며 끝나면 지운다.
 // - 요약은 CLI의 기존 로그인, 받아쓰기는 사용자 본인의 Groq 키를 쓴다. 키를 응답에 포함하지 않는다.
 import { GROQ_MODEL, transcribeGroq, testGroqConnection, createGroqConfigStore } from './groq.mjs';
+import { createSaveDirStore } from './savedir.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync, realpathSync, statSync, accessSync, constants as fsConstants } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +17,7 @@ import { join, dirname, resolve } from 'node:path';
 // 응답마다 버전을 실어 보내 확장이 그걸 알아채게 한다. 설치 폴더(extension/ 옆)와 저장소(native-host/ 옆) 둘 다 찾는다.
 export const HOST_VERSION=(()=>{const here=dirname(fileURLToPath(import.meta.url));for(const p of [join(here,'extension','manifest.json'),join(here,'..','extension','manifest.json')]){try{const v=JSON.parse(readFileSync(p,'utf8')).version;if(typeof v==='string')return v;}catch{}}return null;})();
 const groqConfig=createGroqConfigStore({file:join(dirname(fileURLToPath(import.meta.url)),'groq-config.json')});
+const saveDir=createSaveDirStore({file:join(dirname(fileURLToPath(import.meta.url)),'save-config.json')});
 const CLAUDE_MODELS = new Set(['haiku', 'sonnet', 'opus', 'claude-opus-5-5']);
 const CODEX_DEFAULT_MODEL = 'gpt-6-sol'; // 사용자가 요청한 요약용 기본값; 계정별 실행 가능 여부는 별도
 
@@ -40,14 +43,19 @@ const MAX_IMAGES = 80;
 const MAX_IMAGE_B64 = 3_000_000;
 
 // ---- native messaging 입출력 (4바이트 길이 + JSON) ----
-let buf = Buffer.alloc(0);
+// 받은 조각은 모아 두었다가 메시지 하나가 다 왔을 때만 합친다. 조각마다 합치면 수 MB짜리 HTML·음성에서 복사가 크게 늘었다.
+// 길이(need)는 메시지마다 한 번만 읽는다.
+let chunks = [], have = 0, need = -1;
+const joined = () => { if (chunks.length > 1) chunks = [Buffer.concat(chunks, have)]; return chunks[0]; };
 function startNativeHost(){process.stdin.on('data', (d) => {
-  buf = Buffer.concat([buf, d]);
-  while (buf.length >= 4) {
-    const n = buf.readUInt32LE(0);
-    if (buf.length < 4 + n) break;
+  chunks.push(d); have += d.length;
+  while (have >= 4) {
+    if (need < 0) need = 4 + joined().readUInt32LE(0);
+    if (have < need) break;
+    const buf = joined(), n = need - 4;
     const raw = buf.subarray(4, 4 + n).toString('utf8');
-    buf = buf.subarray(4 + n);
+    const rest = buf.subarray(4 + n);
+    chunks = rest.length ? [rest] : []; have = rest.length; need = -1;
     let msg;
     try { msg = JSON.parse(raw); } catch { send({ ok: false, error: 'bad json' }); continue; }
     handle(msg).then((r) => send({ ...r, hostVersion: HOST_VERSION }), (e) => send({ ok: false, error: String(e?.message || e).slice(0, 2000), code:e?.code, retryAt:e?.retryAt, hostVersion: HOST_VERSION }));
@@ -267,6 +275,11 @@ async function handle(m) {
     case 'groqRemoveKey': return {ok:true,...await groqConfig.remove()};
     case 'groqTest': return {ok:true,...await testGroqConnection({apiKey:await groqConfig.get()})};
     case 'transcribeGroq': return {ok:true,...await transcribeGroq({audioB64:m.audioB64,offset:m.offset,duration:m.duration,apiKey:await groqConfig.get()})};
+    case 'saveDirStatus': return { ok: true, ...await saveDir.status() };
+    case 'pickSaveDir': return { ok: true, ...await saveDir.pick() };
+    case 'clearSaveDir': return { ok: true, ...await saveDir.clear() };
+    case 'saveHtml': return { ok: true, ...await saveDir.save({ folder: m.folder, name: m.name, html: m.html }) };
+    case 'revealSaved': return { ok: true, ...await saveDir.reveal(m.path) };
     case 'codexModels':
       return { ok: true, models: codexModelList(), defaultModel: CODEX_DEFAULT_MODEL };
     case 'detect':
