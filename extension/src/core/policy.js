@@ -96,8 +96,7 @@ export function checkPayload(payload) {
   return bytes;
 }
 // Chrome이 영어로 주는 연결 오류 가운데 학생이 직접 고칠 수 있는 두 경우는 할 일을 알려 준다.
-// 웹스토어판 확장은 연결 프로그램 없이도 설치되므로 '없음'을 처음에 자주 만난다.
-// '거부'는 이 확장의 ID를 모르는 옛 연결 프로그램이다(0.1.8 이하는 ZIP판 ID만 허용).
+// '거부'는 연결 프로그램 등록이 이 확장의 ID와 맞지 않을 때다(옛 설치가 남은 경우).
 export const DOWNLOAD_PAGE = 'thisismycosmos.github.io/klasnote';
 export function nativeDisconnectError(message) {
   const text = String(message || '');

@@ -11,6 +11,3 @@ groq-config.json
 save-config.json
 /샘플*.html
 dist/
-
-# 웹스토어 제출 ZIP(scripts/build-store.mjs)
-store/out/

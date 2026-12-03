@@ -3,7 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawn,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {HOST_NAME as hostName,EXTENSION_IDS,platformPaths,macHostScript} from './platform.mjs';
+import {HOST_NAME as hostName,EXTENSION_ID as extensionId,platformPaths,macHostScript} from './platform.mjs';
 
 const source=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const registryKey=`HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${hostName}`;
@@ -38,8 +38,7 @@ function copyTree(from,to){
   else fs.writeFileSync(to,fs.readFileSync(from));
 }
 function launch(executable,args){const p=spawn(executable,args,{detached:true,stdio:'ignore',windowsHide:false});p.on('error',()=>{});p.unref();}
-// ZIP판과 웹스토어판 확장 모두 이 연결 프로그램을 쓸 수 있게 둘 다 허용한다(platform.mjs의 EXTENSION_IDS).
-export function hostManifest(launcher){return JSON.stringify({name:hostName,description:'Personal KLAS lecture summaries',path:launcher,type:'stdio',allowed_origins:EXTENSION_IDS.map(id=>`chrome-extension://${id}/`)},null,2);}
+function hostManifest(launcher){return JSON.stringify({name:hostName,description:'Personal KLAS lecture summaries',path:launcher,type:'stdio',allowed_origins:[`chrome-extension://${extensionId}/`]},null,2);}
 
 function findNpmCli(){
   const dir=path.dirname(process.execPath);
