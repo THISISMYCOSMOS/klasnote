@@ -31,8 +31,11 @@ Chrome이 연결 프로그램을 못 찾는 거예요. 확장만 올라가고 �
 - `install`을 **Claude 데스크톱 앱·VS Code 같은 다른 프로그램 안에서 실행**했다면 → 탐색기(Finder)에서 **직접 더블클릭**해서 다시 실행. 다른 앱 안에서 실행하면 파일이 Chrome에 안 보이는 곳에 저장돼요.
 - ZIP 안에서 바로 실행했다면 → **모두 압축 풀기** 후 풀린 폴더에서 실행.
 
-### `install` 창에 `Node.js LTS가 필요합니다`
-[nodejs.org](https://nodejs.org/)에서 **LTS**를 설치한 뒤 `install`을 다시 더블클릭하세요. 그래도 같으면 PC를 재시작하고 다시 실행.
+### `install` 창에 `Node.js가 이 PC에 없어요` / `Node.js LTS가 필요합니다`
+0.1.9부터는 `install`이 **지금 자동으로 설치할까요**를 물어요. **Y**를 누르면 공식 nodejs.org에서 Node.js를 받아 klasnote 전용 폴더(Windows `%LOCALAPPDATA%\klasnote-node`, Mac `~/Library/Application Support/klasnote-node`)에 넣고 설치를 이어 가요. 관리자 권한은 필요 없어요.
+- `Node.js를 자동으로 설치하지 못했어요`가 뜨면 인터넷 연결을 확인하고 다시 실행하거나, [nodejs.org](https://nodejs.org/)에서 **LTS**를 직접 설치한 뒤 `install`을 다시 실행하세요.
+- `받은 파일이 공식 파일과 달라서 설치하지 않았어요`는 받는 중에 파일이 깨졌거나 바뀐 경우예요. 학교·회사 네트워크라면 다른 네트워크에서 다시 해 보세요.
+- 0.1.8 이하 ZIP은 자동 설치가 없어요. [nodejs.org](https://nodejs.org/)에서 **LTS**를 설치한 뒤 `install`을 다시 더블클릭하세요. 그래도 같으면 PC를 재시작하고 다시 실행.
 
 ### 확장 로드할 때 "manifest 파일이 없다"
 폴더를 한 단계 위로 골랐어요. **`KlasSummarizer` 안의 `extension` 폴더**를 고르세요.

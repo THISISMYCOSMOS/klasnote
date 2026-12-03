@@ -17,6 +17,8 @@ export function platformPaths({ platform = process.platform, env = process.env, 
     return {
       platform,
       installRoot: p.join(local, 'KlasSummarizer'),
+      // Node.js가 없던 PC에 install이 받아 두는 klasnote 전용 Node.js(scripts/get-node.ps1).
+      nodeRoot: p.join(local, 'klasnote-node'),
       chromeCandidates: [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], local].filter(Boolean)
         .map((d) => p.join(d, 'Google', 'Chrome', 'Application', 'chrome.exe')),
       helperRoot: p.join(local, 'Google', 'Chrome', 'User Data', 'Default', 'Extensions', HELPER_ID),
@@ -31,6 +33,7 @@ export function platformPaths({ platform = process.platform, env = process.env, 
     return {
       platform,
       installRoot: p.join(support, 'KlasSummarizer'),
+      nodeRoot: p.join(support, 'klasnote-node'), // scripts/get-node.sh
       chromeCandidates: [
         '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
         p.join(home, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'),

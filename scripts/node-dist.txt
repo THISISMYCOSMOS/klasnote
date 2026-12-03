@@ -1,0 +1,7 @@
+# install이 Node.js가 없는 PC에 받는 공식 Node.js 파일과 SHA-256.
+# https://nodejs.org/dist/v26.13.1/SHASUMS256.txt 에서 옮겼다(2026-12-03, v26 LTS 보안 업데이트).
+# 이 값과 다른 파일은 설치하지 않는다. 버전을 바꿀 때는 줄을 통째로 바꾸고 npm test를 돌린다.
+e2edda75bfb089654705cf65a13b58933bfd5f57148e8ebda916f58a2474f1f7  node-v26.13.1-win-x64.zip
+181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97  node-v26.13.1-win-arm64.zip
+aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735  node-v26.13.1-darwin-arm64.tar.gz
+82bb96078a24ca50b9c9a38f2379e6be6d87171fcd400fc14c8934b3bce96e2f  node-v26.13.1-darwin-x64.tar.gz

@@ -13,4 +13,11 @@ if (Test-Path -LiteralPath $registryPath) {
   if ($PSCmdlet.ShouldProcess($registryPath,'네이티브 호스트 등록 해제')) { Remove-Item -LiteralPath $registryPath }
 }
 if ($PSCmdlet.ShouldProcess($installRoot,'확인된 KLAS 호스트 폴더 삭제')) { Remove-Item -LiteralPath $installRoot -Recurse -Force }
+# install이 받아 둔 klasnote 전용 Node.js(표식 파일이 있을 때만). Chrome이 쓰는 중이면 못 지울 수 있어 안내만 한다.
+$nodeRoot=Join-Path $env:LOCALAPPDATA 'klasnote-node'
+if (Test-Path -LiteralPath (Join-Path $nodeRoot '.klasnote-node')) {
+  if ($PSCmdlet.ShouldProcess($nodeRoot,'klasnote 전용 Node.js 삭제')) {
+    try { Remove-Item -LiteralPath $nodeRoot -Recurse -Force } catch { Write-Output 'klasnote 전용 Node.js 폴더를 지우지 못했어요. Chrome을 모두 닫고 uninstall을 다시 실행하세요.' }
+  }
+}
 Write-Output '브라우저 로컬 강의 데이터는 확장의 로컬 기록에서 별도로 삭제하세요.'

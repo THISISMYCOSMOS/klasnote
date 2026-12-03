@@ -25,3 +25,22 @@ test('Windows batch files ship with CRLF so cmd.exe reaches the install step',()
   }
   assert.equal(toCrlf('a\nb\r\nc\n'),'a\r\nb\r\nc\r\n');
 });
+test('install fetches only pinned official Node.js builds, and only after asking',()=>{
+  const read=f=>fs.readFileSync(path.resolve(import.meta.dirname,'..',f),'utf8');
+  const lines=read('scripts/node-dist.txt').split('\n').filter(l=>l&&!l.startsWith('#'));
+  const files=lines.map(l=>{const m=l.match(/^([0-9a-f]{64}) {2}(node-(v\d+\.\d+\.\d+)-(win-x64\.zip|win-arm64\.zip|darwin-arm64\.tar\.gz|darwin-x64\.tar\.gz))$/);assert.ok(m,l);return m;});
+  assert.deepEqual(files.map(m=>m[4]).sort(),['darwin-arm64.tar.gz','darwin-x64.tar.gz','win-arm64.zip','win-x64.zip']);
+  assert.equal(new Set(files.map(m=>m[3])).size,1,'one Node.js version for every platform');
+  assert.equal(new Set(files.map(m=>m[1])).size,4);
+  // Windows PowerShell 5.1은 BOM 없는 UTF-8 스크립트의 한글을 깨뜨린다.
+  const ps=fs.readFileSync(path.resolve(import.meta.dirname,'..','scripts/get-node.ps1'));
+  assert.deepEqual([...ps.subarray(0,3)],[0xef,0xbb,0xbf]);
+  for(const f of ['scripts/get-node.ps1','scripts/get-node.sh']){
+    const t=read(f);assert.match(t,/node-dist\.txt/,f);assert.match(t,/https:\/\/nodejs\.org\/dist\//,f);assert.match(t,/공식 파일과 달라서 설치하지 않았어요/,f);
+  }
+  // 묻기 전에는 받지 않는다.
+  const cmd=read('install.cmd'),mac=read('install.command');
+  assert.ok(cmd.indexOf('choice /c YN')>0&&cmd.indexOf('choice /c YN')<cmd.indexOf('get-node.ps1"'));
+  assert.ok(mac.indexOf('read -r answer')>0&&mac.indexOf('read -r answer')<mac.indexOf('sh scripts/get-node.sh'));
+  for(const f of ['scripts/get-node.ps1','scripts/get-node.sh','scripts/node-dist.txt'])assert.match(read('scripts/build-package.mjs'),new RegExp(`'${f.replace('.','\\.')}'`),f);
+});

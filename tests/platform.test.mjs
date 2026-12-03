@@ -9,6 +9,7 @@ test('windows paths stay where the existing installer put them', () => {
   assert.equal(p.chromeCandidates[0], String.raw`C:\Program Files\Google\Chrome\Application\chrome.exe`);
   assert.equal(p.hostManifestDir, null);
   assert.equal(p.hostLauncher, 'host.bat');
+  assert.equal(p.nodeRoot, String.raw`C:\Users\u\AppData\Local\klasnote-node`);
 });
 
 test('macOS paths use Application Support and the Chrome NativeMessagingHosts folder', () => {
@@ -18,6 +19,7 @@ test('macOS paths use Application Support and the Chrome NativeMessagingHosts fo
   assert.equal(p.chromeCandidates[0], '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
   assert.match(p.helperRoot, /\/Google\/Chrome\/Default\/Extensions\/jicidjkhiefbhbgbfbemakjndloecjlf$/);
   assert.equal(p.hostLauncher, 'host.sh');
+  assert.equal(p.nodeRoot, '/Users/kw/Library/Application Support/klasnote-node');
 });
 
 test('unsupported platforms fail clearly', () => {

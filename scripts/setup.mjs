@@ -120,6 +120,8 @@ function uninstall(){
   const registered=macRegistered(manifestPath);
   if(registered&&path.resolve(registered)===path.join(root,P.hostLauncher))fs.rmSync(manifestPath,{force:true});
   fs.rmSync(root,{recursive:true,force:true});
+  // install이 받아 둔 klasnote 전용 Node.js도 지운다(표식 파일이 있을 때만). 지금 이 명령을 돌리는 node여도 macOS는 지울 수 있다.
+  if(P.nodeRoot&&fs.existsSync(path.join(P.nodeRoot,'.klasnote-node')))fs.rmSync(P.nodeRoot,{recursive:true,force:true});
   console.log('제거했습니다. 브라우저에 남은 강의 기록은 확장의 로컬 기록에서 따로 삭제하세요.');
 }
 

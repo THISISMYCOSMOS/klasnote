@@ -36,7 +36,7 @@
 | 필요한 것 | 설명 |
 |---|---|
 | **Google Chrome** | 최신 버전 |
-| **Node.js LTS** | [nodejs.org](https://nodejs.org/)에서 설치. 설치 프로그램과 연결 프로그램이 써요. |
+| **Node.js** | 설치 프로그램과 연결 프로그램이 써요. **없으면 `install`이 물어본 뒤 자동으로 받아요**(0.1.9부터, 공식 nodejs.org 파일, klasnote 전용 폴더, 관리자 권한 필요 없음). 직접 깔려면 [nodejs.org](https://nodejs.org/)에서 LTS. |
 | **Groq API 키** (무료) | [Groq 키 발급 페이지](https://console.groq.com/keys)에서 Free 계정으로 만들어요. 개발자 공용 키는 없어요. |
 | (선택) **Claude Code** 또는 **Codex** | AI 요약을 쓸 때만 필요해요. PC에 설치하고 로그인해 두세요. 기본 모델(Opus 5.5)은 Claude Code **2.1.280 이상**이 필요해요(`claude update`). |
 
