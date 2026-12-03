@@ -7,27 +7,36 @@
 <link rel="stylesheet" href="campus.css" />
 <link rel="stylesheet" href="ui.css" />
 <style>
-  .wrap { max-width: 520px; margin: 0 auto; padding: 20px 16px 32px; }
-  .campus-host { margin-bottom: var(--space); max-width: 260px; }
-  .card { margin: 10px 0; }
-  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13px; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 24px 16px 32px; }
+  .campus-host { margin-bottom: 12px; max-width: 260px; }
+  #pageTitle { font-size: 20px; color: var(--burgundy-deep); margin-bottom: 4px; }
+  .card { margin: 12px 0; }
+  .card h2 { font-size: 14px; color: var(--burgundy-deep); margin-bottom: 10px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
   .kv dt { color: var(--ink-soft); }
   .kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-  table.estimate { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  table.estimate th, table.estimate td { text-align: left; padding: 5px 4px; border-bottom: 1px solid var(--border); }
-  table.estimate tr:last-child th, table.estimate tr:last-child td { font-weight: 700; border-bottom: none; }
-  .notice { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; }
-  .notice--cloud { background: #fde7df; color: var(--burgundy-deep); }
-  .notice--local { background: #e6efe2; color: var(--ok); }
-  .notice--muted { background: var(--bg-off); color: var(--ink-soft); }
-  .actions { display: flex; gap: var(--space); justify-content: center; margin-top: 16px; }
-  .status-line { margin-top: 12px; font-weight: 600; min-height: 1.4em; font-size: 13px; }
+  table.estimate { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 2px; }
+  table.estimate th, table.estimate td { text-align: left; padding: 7px 2px; border-bottom: 1px solid var(--line); }
+  table.estimate th { font-weight: 400; color: var(--ink-soft); }
+  table.estimate td { text-align: right; font-variant-numeric: tabular-nums; }
+  /* 합계 줄: 위아래 줄과 구분되게 굵은 선 위에 크게 */
+  table.estimate tr:last-child th, table.estimate tr:last-child td { font-weight: 700; border-bottom: none; border-top: 2px solid var(--ink); padding-top: 9px; color: var(--ink); }
+  table.estimate tr:last-child td { font-size: 16px; color: var(--burgundy-deep); }
+  table.estimate tr:nth-last-child(2) th, table.estimate tr:nth-last-child(2) td { border-bottom: none; }
+  .notice { padding: 11px 14px; border-radius: 10px; font-size: 13px; margin-top: 12px; border: 1px solid transparent; border-left-width: 3px; }
+  .notice--cloud { background: var(--burgundy-tint); color: var(--burgundy-deep); border-color: #e7cdd3; border-left-color: var(--burgundy); }
+  .notice--local { background: var(--st-ok-bg); color: var(--st-ok); border-color: var(--st-ok-line); border-left-color: var(--ok); }
+  .notice--muted { background: var(--note-bg); color: var(--ink-soft); border-color: var(--line); border-left-color: #cdbfc2; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space); justify-content: center; margin-top: 18px; }
+  .actions .btn { padding: 10px 18px; }
+  .status-line { margin-top: 12px; font-weight: 600; min-height: 1.4em; font-size: 13px; text-align: center; }
   .status-line[data-k="error"] { color: var(--danger); }
   .status-line[data-k="ok"] { color: var(--ok); }
-  .fine { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
-  body.in-panel .wrap { padding: 10px; }
+  .fine { font-size: 12px; color: var(--ink-soft); margin-top: 8px; }
+  body.in-panel .wrap { padding: 12px; }
   body.in-panel .campus-host { display: none; }
-  body.in-panel #backBtn { margin-bottom: 10px; }
+  body.in-panel #backBtn { margin-bottom: 12px; }
+  body.in-panel #pageTitle { font-size: 17px; }
 </style>
 </head>
 <body>

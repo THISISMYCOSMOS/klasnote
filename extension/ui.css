@@ -11,6 +11,18 @@
   --danger: #b3261e;
   --ok: #3f7a4e;
   --space: 8px;
+  /* 면·그림자: 카드가 배경에서 살짝 떠 보이게 한다 */
+  --line: #e8e2dc;
+  --burgundy-tint: #f7eef0;
+  --note-bg: #f8f4f1;
+  --shadow-sm: 0 1px 2px rgba(60, 30, 36, 0.06);
+  --shadow: 0 1px 2px rgba(60, 30, 36, 0.05), 0 6px 16px rgba(60, 30, 36, 0.06);
+  /* 상태 색: KLAS 목록·사이드패널·설정이 같은 상태에 같은 색을 쓴다(klas-list.js의 배지와 같은 값) */
+  --st-busy: #1a4fa0; --st-busy-bg: #e8f0fe; --st-busy-line: #b6ccf5;
+  --st-warn: #7a5200; --st-warn-bg: #fff4d6; --st-warn-line: #f0d58a;
+  --st-ok: #1e6b34; --st-ok-bg: #e6f4ea; --st-ok-line: #a8d5b5;
+  --st-err: #a12622; --st-err-bg: #fdecea; --st-err-line: #f3b8b4;
+  --st-idle: #555; --st-idle-bg: #f1f1f1; --st-idle-line: #ddd;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -18,15 +30,18 @@ html, body {
   margin: 0;
   background: var(--bg-off);
   color: var(--ink);
-  font-family: system-ui, "Malgun Gothic", sans-serif;
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-size: 14px;
   line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
 }
-h1, h2, h3 { font-weight: 600; margin: 0 0 var(--space); }
+h1, h2, h3 { font-weight: 600; margin: 0 0 var(--space); letter-spacing: -0.01em; }
 h1 { font-size: 18px; }
 h2 { font-size: 16px; }
 p { margin: 0 0 var(--space); }
 .hint { font-size: 12px; color: var(--ink-soft); margin: 4px 0 0; }
+a { color: var(--burgundy); text-underline-offset: 2px; }
+a:hover { color: var(--burgundy-deep); }
 
 .btn {
   font: inherit;
@@ -37,11 +52,12 @@ p { margin: 0 0 var(--space); }
   font-weight: 600;
   font-size: 14px;
 }
-.btn--primary { background: var(--burgundy); color: #fff; }
+.btn--primary { background: var(--burgundy); color: #fff; box-shadow: 0 1px 2px rgba(89, 21, 33, 0.22); }
 .btn--primary:hover { background: var(--burgundy-deep); }
-.btn--primary:disabled { background: #cbb; cursor: not-allowed; }
-.btn--ghost { background: var(--bg); border-color: var(--border); color: var(--burgundy-deep); }
-.btn--ghost:hover { background: var(--bg-off); }
+.btn--primary:disabled { background: #cbb; cursor: not-allowed; box-shadow: none; }
+.btn--ghost { background: var(--bg); border-color: var(--border); color: var(--burgundy-deep); box-shadow: var(--shadow-sm); }
+.btn--ghost:hover { background: #fbf8f8; border-color: #cdbfc2; }
+.btn--ghost:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn--danger { background: var(--bg); border-color: var(--danger); color: var(--danger); }
 .btn--danger:hover { background: #fbeceb; }
 .btn--sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
@@ -54,41 +70,55 @@ p { margin: 0 0 var(--space); }
 
 .card {
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   padding: 16px;
+  box-shadow: var(--shadow-sm);
 }
 
-select {
+select,
+input[type="text"],
+input[type="password"] {
   font: inherit;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--ink);
 }
+select:hover, input[type="text"]:hover, input[type="password"]:hover { border-color: #c9bcbf; }
+input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline-offset: 0; border-color: var(--burgundy); }
+input::placeholder { color: #9a9391; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--burgundy); }
 
 .status-badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px 9px;
   border-radius: 999px;
+  border: 1px solid var(--st-idle-line);
   font-size: 12px;
   font-weight: 600;
-  background: var(--bg-off);
-  color: var(--ink-soft);
+  background: var(--st-idle-bg);
+  color: var(--st-idle);
   white-space: nowrap;
 }
-.status-badge[data-s="error"] { color: var(--danger); }
-.status-badge[data-s="complete"] { color: var(--ok); }
-.status-badge[data-s="awaiting_confirmation"] { color: var(--burgundy-deep); }
+.status-badge[data-s="running"],
+.status-badge[data-s="queued"],
+.status-badge[data-s="summarizing"] { background: var(--st-busy-bg); color: var(--st-busy); border-color: var(--st-busy-line); }
+.status-badge[data-s="awaiting_confirmation"],
+.status-badge[data-s="done"] { background: var(--st-warn-bg); color: var(--st-warn); border-color: var(--st-warn-line); }
+.status-badge[data-s="complete"] { background: var(--st-ok-bg); color: var(--st-ok); border-color: var(--st-ok-line); }
+.status-badge[data-s="error"] { background: var(--st-err-bg); color: var(--st-err); border-color: var(--st-err-line); }
 
 details.more-details { margin-top: var(--space); font-size: 12px; }
 details.more-details summary { cursor: pointer; color: var(--burgundy-deep); font-weight: 600; }
+details.more-details summary::marker { color: var(--burgundy); }
 
 /* 확인 대화상자 (설정 화면·사이드패널 공용) */
 .confirm-dialog {
   border: none;
-  border-radius: 10px;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(40, 16, 22, 0.28);
   padding: 0;
   max-width: 360px;
   width: calc(100vw - 48px);

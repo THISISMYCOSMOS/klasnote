@@ -7,15 +7,28 @@
 <link rel="stylesheet" href="campus.css" />
 <link rel="stylesheet" href="ui.css" />
 <style>
-  .wrap { max-width: 420px; margin: 0 auto; padding: 20px 16px 32px; }
-  .campus-host { margin-bottom: 8px; max-width: 260px; }
-  fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 var(--space); }
-  legend { font-size: 12px; color: var(--ink-soft); padding: 0 4px; }
+  /* 처음 설정은 한 장의 카드로 보여 준다 */
+  .wrap { max-width: 440px; margin: 24px auto; padding: 18px 20px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+  @media (max-width: 480px) { .wrap { margin: 12px; } }
+  .campus-host { margin-bottom: 14px; }
+  .campus-host .campus-scene { max-height: 130px; }
+  h1 { font-size: 20px; color: var(--burgundy-deep); margin-bottom: 2px; }
+  fieldset { border: none; padding: 0; margin: 0 0 var(--space); min-width: 0; }
+  legend { font-size: 12px; font-weight: 600; color: var(--ink-soft); padding: 0; margin-bottom: 6px; }
   label.row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
-  .notice-line { font-size: 12px; color: var(--ink); background: var(--bg-off); border-radius: 6px; padding: 8px 10px; margin: var(--space) 0; }
-  .personal-line { font-size: 12px; color: var(--ink-soft); margin: 4px 0 var(--space); }
-  .result { margin-top: var(--space); font-weight: 600; color: var(--ok); min-height: 1.2em; font-size: 13px; }
+  /* 처리 방식: 고른 쪽이 눈에 띄는 선택 카드 */
+  fieldset label.row { padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+  fieldset label.row:hover { border-color: #cdbfc2; }
+  fieldset label.row:has(input:checked) { border-color: var(--burgundy); background: var(--burgundy-tint); color: var(--burgundy-deep); font-weight: 600; box-shadow: inset 0 0 0 1px var(--burgundy); }
+  .notice-line { font-size: 12px; color: var(--ink); background: var(--note-bg); border: 1px solid #efe6e1; border-left: 3px solid #d9c3c8; border-radius: 8px; padding: 9px 11px; margin: 10px 0 var(--space); }
+  .personal-line { font-size: 12px; color: var(--ink-soft); margin: 0 0 14px; }
+  /* 저장에 성공하면 이 탭은 바로 닫히므로 여기 남는 글은 대부분 안내·오류다(초록 대신 브랜드 색) */
+  .result { margin-top: var(--space); font-weight: 600; color: var(--burgundy-deep); min-height: 1.2em; font-size: 13px; text-align: center; }
   select#providerSel { width: 100%; margin-top: 4px; }
+  #providerBlock { margin: 4px 0 var(--space); }
+  .actions-center { margin: 14px 0 0; }
+  #continueBtn { width: 100%; padding: 11px 16px; font-size: 15px; }
+  .more-details { border-top: 1px solid var(--line); padding-top: 10px; }
 </style>
 </head>
 <body>

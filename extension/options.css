@@ -3,14 +3,15 @@ html, body { min-width: 360px; }
 .page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 20px 16px 48px;
+  padding: 28px 16px 48px;
 }
 
 .page-header {
-  padding: 4px 2px 14px;
+  padding: 4px 2px 16px;
 }
 .page-header h1 {
   margin: 0 0 4px;
+  font-size: 22px;
   color: var(--burgundy-deep);
 }
 .page-header__sub {
@@ -20,22 +21,37 @@ html, body { min-width: 360px; }
 }
 
 .campus-host {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   max-width: 640px;
 }
+.campus-host .campus-scene { box-shadow: inset 0 0 0 1px rgba(122, 31, 46, 0.12), var(--shadow-sm); }
 
 .conn-banner {
   margin: 0 0 16px;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
   background: var(--bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   font-size: 12px;
   color: var(--burgundy-deep);
   font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
-.conn-banner[data-state="ok"] { background: #eef3ea; border-color: var(--ok); color: var(--ok); }
-.conn-banner[data-state="off"] { background: #f7e9e3; border-color: var(--burgundy); }
+/* 상태 점(장식) */
+.conn-banner::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-1px);
+}
+.conn-banner[data-state="ok"] { background: var(--st-ok-bg); border-color: var(--st-ok-line); color: var(--st-ok); }
+.conn-banner[data-state="off"] { background: var(--burgundy-tint); border-color: #e7cdd3; }
 
 .cards {
   display: flex;
@@ -43,9 +59,22 @@ html, body { min-width: 360px; }
   gap: 16px;
 }
 
+.card { padding: 20px 22px; }
 .card h2 {
   margin: 0 0 12px;
   color: var(--burgundy-deep);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+/* 카드 제목 앞 짧은 막대(장식) */
+.card h2::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--burgundy);
 }
 
 .field-row {
@@ -67,29 +96,47 @@ select {
   min-width: 160px;
   max-width: 100%;
 }
+#groqApiKey {
+  flex: 1 1 240px;
+  max-width: 360px;
+}
 
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
-  background: var(--bg-off);
-  border-radius: 8px;
+  gap: 2px;
+  background: #f0ebe7;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   padding: 3px;
 }
+/* 라디오 동그라미는 숨기고(클릭·키보드 선택은 그대로) 선택된 칸을 채워서 보여 준다. */
 .seg__opt {
-  padding: 5px 10px;
-  border-radius: 6px;
+  position: relative;
+  padding: 6px 16px;
+  border-radius: 7px;
   cursor: pointer;
   font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-soft);
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
+.seg__opt:hover { color: var(--burgundy-deep); }
 .seg__opt:has(input:checked) {
   background: var(--burgundy);
   color: #fff;
+  box-shadow: 0 1px 2px rgba(89, 21, 33, 0.25);
 }
-.seg__opt input { accent-color: var(--burgundy); }
+.seg__opt input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg__opt:has(input:focus-visible) { outline: 2px solid var(--burgundy); outline-offset: 2px; }
 
 .check {
   display: inline-flex;
@@ -106,6 +153,7 @@ select {
   font-size: 13px;
 }
 .privacy-list li { margin: 6px 0; }
+.privacy-list li::marker { color: var(--burgundy); }
 
 .actions-row {
   display: flex;
@@ -131,15 +179,26 @@ select {
 }
 
 .lecture-item {
+  --accent: transparent;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 12px 14px 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--bg);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
+/* 왼쪽 띠: 배지와 같은 상태 색(사이드패널과 같은 규칙) */
+.lecture-item:has(.status-badge[data-s="running"]),
+.lecture-item:has(.status-badge[data-s="queued"]),
+.lecture-item:has(.status-badge[data-s="summarizing"]) { --accent: var(--st-busy-line); }
+.lecture-item:has(.status-badge[data-s="awaiting_confirmation"]),
+.lecture-item:has(.status-badge[data-s="done"]) { --accent: var(--st-warn-line); }
+.lecture-item:has(.status-badge[data-s="complete"]) { --accent: var(--st-ok-line); }
+.lecture-item:has(.status-badge[data-s="error"]) { --accent: var(--st-err-line); }
+.lecture-item .status-badge { margin-top: 6px; }
 
 .lecture-item__meta { flex: 1 1 220px; min-width: 0; }
 .lecture-item__title {
@@ -152,21 +211,18 @@ select {
   color: var(--ink-soft);
 }
 
-.status-badge[data-s="running"],
-.status-badge[data-s="queued"],
-.status-badge[data-s="summarizing"] { color: #8a5a10; }
-.status-badge[data-s="paused"] { color: #666; }
-
 .lecture-item__progress {
   width: 100%;
-  height: 5px;
+  height: 6px;
+  margin: 8px 0 4px;
   border-radius: 999px;
-  background: var(--bg-off);
+  background: #eee7e9;
   overflow: hidden;
 }
 .lecture-item__progress > span {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: var(--burgundy);
 }
 
