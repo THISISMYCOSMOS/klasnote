@@ -33,7 +33,7 @@ export function nativeCall(message,{signal}={}){
   checkPayload(message);
   return new Promise((resolve,reject)=>{
     let port,settled=false;
-    const abort=()=>finish(Object.assign(new Error('사용자가 요청을 중지했습니다. 이미 사용한 사용량은 취소되지 않습니다.'),{name:'AbortError'}));
+    const abort=()=>finish(Object.assign(new Error('사용자가 요청을 중지했습니다. 이미 사용한 사용량은 취소되지 않습니다.'),{name:'AbortError',code:'ABORTED'}));
     const finish=(err,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);try{port?.disconnect();}catch{}err?reject(err):resolve(value);};
     const timer=setTimeout(()=>finish(new Error('연결 시간이 초과되었습니다.')),12*60*1000);
     try{
@@ -85,6 +85,12 @@ export function friendlyError(message){
   if(/claude/i.test(text)&&/does not support this model|newer is required|claude update/i.test(text))return 'Claude Code가 오래되어 선택한 모델을 쓸 수 없습니다. 터미널에서 claude update를 실행한 뒤 다시 시도하세요. (원문: '+text.slice(0,160)+')';
   return text;
 }
+// KLAS 강의 제목은 보통 'N주차 …'로 시작한다. 그때 주차를 또 붙이면 '4주차_4주차 1차시….html'이 됐다(E2E 실측).
+export function downloadNames(meta,rawTitle,id){
+  const course=safeName(meta.course||'과목 미지정'),title=safeName(rawTitle),week=meta.week?`${meta.week}주차`:'';
+  const prefix=week&&!title.replace(/\s+/g,'').startsWith(week)?week+'_':'';
+  return [`KLAS요약/${course}/${prefix}${title}.html`,`klasnote-${week?meta.week+'w_':''}${id}.html`];
+}
 async function download(id){
   const s=await allowed(id);
   const cached=await engine('getSummary',{contentId:id});
@@ -97,10 +103,17 @@ async function download(id){
     await patch(id,{state:'paused',step:'저장된 받아쓰기가 없어요 · 지금 요약을 누르면 다시 받아써요',transcribed:false,error:null});
     throw new Error('이 Chrome에 저장된 받아쓰기가 없습니다. "지금 요약"을 누르면 다시 받아씁니다.');
   }
-  const meta=s.metadata[id]??{},course=safeName(meta.course||'과목 미지정'),title=safeName(r.title);
-  const prefix=meta.week?`${meta.week}주차_`:'';
+  const meta=s.metadata[id]??{};
   if(typeof r.url!=='string'||!r.url.startsWith('blob:'+SELF.slice(0,-1)+'/'))throw new Error('다운로드 주소 오류');
-  const downloadId=await chrome.downloads.download({url:r.url,filename:`KLAS요약/${course}/${prefix}${title}.html`,conflictAction:'uniquify',saveAs:false});
+  // Chrome이 경로를 거부하면('Invalid filename': OS가 한글 폴더 이름을 못 쓰는 설정, 너무 긴 경로 등) 영문 이름으로 한 번 더 받는다.
+  // 전에는 이 영어 오류가 그대로 학생에게 보였다(E2E 실측).
+  const names=downloadNames(meta,r.title,id);
+  let downloadId,lastError;
+  for(const filename of names){
+    try{downloadId=await chrome.downloads.download({url:r.url,filename,conflictAction:'uniquify',saveAs:false});break;}
+    catch(e){lastError=e;if(!/invalid filename/i.test(String(e?.message)))break;}
+  }
+  if(!Number.isInteger(downloadId))throw new Error(/invalid filename/i.test(String(lastError?.message))?'이 PC에서 파일 이름을 만들지 못했어요. Chrome 설정의 다운로드 위치가 있는 폴더인지 확인한 뒤 다시 받아 주세요.':`HTML을 저장하지 못했어요: ${String(lastError?.message||lastError).slice(0,160)}`);
   await patch(id,{downloadId});
   return {downloadId};
 }
@@ -177,7 +190,10 @@ async function summarize(id,requestId){
     const aiLabel=ticket.provider==='codex'?`Codex · ${s.settings.codexModel}`:`Claude · ${s.settings.claudeModel}`;
     await engine('saveSummary',{contentId:id,item:{contentId:id,summary,summaryFormat:SUMMARY_FORMAT,provider:ticket.provider,aiLabel,createdAt:Date.now(),usage:response.usage,rawText:String(response.text||'').slice(0,400000)}});
     const r=await download(id);await patch(id,{state:'complete',step:'개인 요약 HTML 저장 완료',usage:response.usage,error:null});return r;
-  }catch(e){if(!deleted.has(id))await patch(id,{state:'error',step:'요약 오류 · 받아쓰기 원문 HTML은 받을 수 있어요',error:friendlyError(e.message||e),...(ticketOk?{transcribed:true}:{})});throw e;}finally{active.delete(id);nativeJobs.delete(id);}
+  }catch(e){
+    // 확인 화면도 목록과 같은 안내를 보여 주도록 던지는 오류의 메시지도 바꾼다(E2E: 확인 화면에만 영어 원문이 떴다).
+    const msg=friendlyError(e?.message||e);if(e instanceof Error)e.message=msg;
+    if(!deleted.has(id))await patch(id,{state:'error',step:'요약 오류 · 받아쓰기 원문 HTML은 받을 수 있어요',error:msg,...(ticketOk?{transcribed:true}:{})});throw e;}finally{active.delete(id);nativeJobs.delete(id);}
 }
 async function afterTranscription(id){
   const s=await state(),intent=s.statuses[id]?.intent;
@@ -195,13 +211,22 @@ async function startProcessing(id){
   return enqueue(id,{auto:true});
 }
 async function openConfirm(id,force=false,sender){
-  // Start opening within the original content-script gesture, before awaiting storage.
-  const opening=chrome.sidePanel&&sender?.tab?chrome.sidePanel.open({tabId:sender.tab.id}).then(()=>true,()=>false):Promise.resolve(false);
-  await allowed(id);
-  if(chrome.sidePanel&&(await opening||sender?.url?.startsWith(SELF+'sidepanel.html'))){
-    // 탭별 패널로 열었으면 탭 번호를 넘긴다. 되돌아갈 때도 그 탭의 경로를 바꿔야 한다(전역 경로보다 탭 경로가 우선).
-    try{const path=`confirm.html?id=${id}&panel=1${force?'&force=1':''}${sender?.tab?`&tab=${sender.tab.id}`:''}`;await chrome.sidePanel.setOptions(sender?.tab?{tabId:sender.tab.id,path}:{path});return {panel:true};}catch{}
+  const tabId=sender?.tab?.id,fromPanel=!sender?.tab&&String(sender?.url||'').startsWith(SELF+'sidepanel.html');
+  const query=`id=${id}&panel=1${force?'&force=1':''}`;
+  // Chrome은 이미 열린 패널을 나중에 바꾼 탭 경로로 옮기지 않는다(E2E 실측: 패널이 닫혀 있을 때 목록만 떴다).
+  // 그래서 탭 경로를 먼저 정한 뒤 연다. open()은 클릭 직후(storage를 기다리기 전)에 불러야 해서 둘 다 기다리지 않고 바로 보낸다.
+  // 탭 번호를 넘겨 되돌아갈 때 그 탭의 경로를 바꾼다(전역 경로보다 탭 경로가 우선).
+  let opening=Promise.resolve(false);
+  if(chrome.sidePanel&&Number.isInteger(tabId)){
+    chrome.sidePanel.setOptions({tabId,path:`confirm.html?${query}&tab=${tabId}`}).catch(()=>{});
+    opening=chrome.sidePanel.open({tabId}).then(()=>true,()=>false);
   }
+  const resetTab=()=>{if(chrome.sidePanel&&Number.isInteger(tabId))chrome.sidePanel.setOptions({tabId,path:'sidepanel.html'}).catch(()=>{});};
+  try{await allowed(id);}catch(e){resetTab();throw e;}
+  // 패널 안의 버튼은 패널 문서가 직접 확인 화면으로 이동한다(sidepanel.js). 경로만 바꾸면 탭별 패널이 그대로였다.
+  if(fromPanel)return {panel:true,url:`confirm.html?${query}`};
+  if(await opening)return {panel:true};
+  resetTab();
   const tabs=await chrome.tabs.create({url:`${SELF}confirm.html?id=${id}${force?'&force=1':''}`});return {tabId:tabs.id};
 }
 const uiHandlers={
@@ -228,7 +253,9 @@ const uiHandlers={
     await mutate(s=>{const now=Date.now();for(const id of removed){delete s.statuses[id];s.dismissed[id]=now;}});
     return {removed:removed.length,skipped};
   },
-  async cancel(m){const id=requiredId(m.contentId);if(active.has(id)){deleted.add(id);nativeJobs.get(id)?.abort();await patch(id,{intent:null,ticket:null,state:'paused',step:'AI 요청 중지됨 · 이미 사용한 사용량 유지'});return {};}asrJobs.get(id)?.abort();const r=await engine('cancel',{contentId:id});await patch(id,r.found?{intent:null,ticket:null,step:'중지 요청됨'}:{intent:null,ticket:null,state:'paused',step:'중지됨',preview:null});return {};},
+  async cancel(m){const id=requiredId(m.contentId);if(active.has(id)){deleted.add(id);nativeJobs.get(id)?.abort();await patch(id,{intent:null,ticket:null,state:'paused',step:'AI 요청 중지됨 · 이미 사용한 사용량 유지'});return {};}// 처리 문서에 먼저 '사용자 중지'를 알린 뒤 진행 중인 Groq 요청을 끊는다. 순서가 반대면 처리 문서가 끊긴 요청을
+    // 일반 실패로 보고 강의를 '오류'로 바꿨다(E2E 실측: 중지 → 오류).
+    const r=await engine('cancel',{contentId:id});asrJobs.get(id)?.abort();await patch(id,r.found?{intent:null,ticket:null,step:'중지 요청됨'}:{intent:null,ticket:null,state:'paused',step:'중지됨',preview:null});return {};},
   download:m=>downloadFromList(requiredId(m.contentId)),
   prepareSummary:m=>prepare(requiredId(m.contentId),m.force===true,{poll:m.poll===true}),
   prepareNote:m=>prepare(requiredId(m.contentId),false,{note:true}),
@@ -251,7 +278,8 @@ export async function route(m,sender){
       }
       return {consent:s.settings.consent,counts};
     }
-    if(m.type==='openPanel'){const opening=chrome.sidePanel.open({tabId:sender.tab.id});chrome.sidePanel.setOptions({tabId:sender.tab.id,path:'sidepanel.html'}).catch(()=>{});await opening;return {};}
+    // 경로를 먼저 목록으로 정하고 연다(openConfirm과 같은 이유). open()은 클릭 직후에 부른다.
+    if(m.type==='openPanel'){chrome.sidePanel.setOptions({tabId:sender.tab.id,path:'sidepanel.html'}).catch(()=>{});await chrome.sidePanel.open({tabId:sender.tab.id});return {};}
     if(role==='status')throw new Error('상태 표시에서 허용되지 않은 요청');
   }
   if(role==='engine'){

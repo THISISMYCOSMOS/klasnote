@@ -202,6 +202,7 @@ html, body {
   cursor: pointer;
 }
 .sp-del-btn:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
+.sp-del-btn[data-armed] { background: var(--danger); color: #fff; text-decoration: none; border-radius: 4px; font-weight: 600; }
 .sp-del-btn:disabled { color: var(--ink-soft); text-decoration: none; cursor: not-allowed; }
 
 .sp-empty {

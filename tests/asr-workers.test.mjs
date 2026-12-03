@@ -179,8 +179,8 @@ test('429 holds current lecture at queue front and sends no other lecture until 
   await fixture.clock.advance(10_000);assert.equal(fixture.requests.length,4,'deadline resumes exactly once');
 });
 
-test('auth and transient failures retain FIFO order until an explicit connection resume',async()=>{
-  for(const code of ['GROQ_AUTH','GROQ_TRANSIENT','GROQ_MODEL_UNAVAILABLE']){
+test('auth and model failures retain FIFO order until an explicit connection resume',async()=>{
+  for(const code of ['GROQ_AUTH','GROQ_MODEL_UNAVAILABLE']){
     let attempts=0;
     const fixture=engine({duration:120,onTranscribe:()=>{if(++attempts===1)throw failure(code);}});
     await fixture.handlers.enqueue({contentId:id});
@@ -192,6 +192,54 @@ test('auth and transient failures retain FIFO order until an explicit connection
     await fixture.handlers.resumeQueue();await fixture.idle();
     assert.deepEqual(fixture.requests.map(message=>message.contentId),[id,id,nextId]);
   }
+});
+
+test('a Wi-Fi drop or Groq 5xx retries by itself with backoff, keeping FIFO order',async()=>{
+  // 전에는 일시적인 실패도 키 오류처럼 수동 재개만 기다려, 노트북 절전 뒤 대기열이 계속 멈춰 있었다.
+  let attempts=0;
+  const fixture=engine({duration:120,onTranscribe:()=>{if(++attempts<=2)throw failure('GROQ_TRANSIENT');}});
+  await fixture.handlers.enqueue({contentId:id});
+  await until(async()=>{const jobs=await fixture.handlers.jobs();return jobs.waiting==='retry'&&!jobs.running;});
+  await fixture.handlers.enqueue({contentId:nextId});
+  assert.match(fixture.statuses.filter(x=>x.contentId===id).at(-1).step,/Groq 연결이 잠시 안 돼요 · .* 자동 재시도/);
+  await fixture.clock.advance(29_999);assert.equal(fixture.requests.length,1);
+  await fixture.clock.advance(1);
+  await until(async()=>(await fixture.handlers.jobs()).waiting==='retry'&&fixture.requests.length===2);
+  await fixture.clock.advance(59_999);assert.equal(fixture.requests.length,2,'second wait is longer');
+  await fixture.clock.advance(1);await fixture.idle();
+  assert.deepEqual(fixture.requests.map(message=>message.contentId),[id,id,id,nextId]);
+  assert.equal((await fixture.store.get('lectures',id)).state,'done');
+});
+
+test('a Groq outage that keeps failing stops retrying and waits for the student',async()=>{
+  const fixture=engine({duration:120,onTranscribe:()=>{throw failure('GROQ_TRANSIENT');}});
+  await fixture.handlers.enqueue({contentId:id});
+  for(const wait of [30e3,60e3,120e3,240e3,300e3,300e3]){
+    await until(async()=>{const jobs=await fixture.handlers.jobs();return jobs.waiting==='retry'&&!jobs.running;});
+    await fixture.clock.advance(wait);
+  }
+  await until(async()=>{const jobs=await fixture.handlers.jobs();return jobs.waiting==='connection'&&!jobs.running;});
+  assert.equal(fixture.requests.length,7);
+  assert.match(fixture.statuses.filter(x=>x.contentId===id).at(-1).step,/계속 연결되지 않아요/);
+  await fixture.clock.advance(24*60*60*1000);assert.equal(fixture.requests.length,7,'no endless retries');
+});
+
+test('the lecture video server dropping out retries by itself; a missing file fails at once',async()=>{
+  let fails=1;
+  const net=engine({duration:120,onFetch:()=>{if(fails-->0)throw new TypeError('Failed to fetch');}});
+  await net.handlers.enqueue({contentId:id});
+  // 같은 구간을 1.5초 뒤 한 번 더 받아 본 뒤에도 실패하면 자동 재시도 대기로 간다.
+  await until(()=>net.fetches.length>=1);fails=1;await net.clock.advance(1500);
+  await until(async()=>(await net.handlers.jobs()).waiting==='retry');
+  assert.match(net.statuses.filter(x=>x.contentId===id).at(-1).step,/강의 영상 서버 연결이 잠시 안 돼요/);
+  await net.clock.advance(30e3);await net.idle();
+  assert.equal((await net.store.get('lectures',id)).state,'done');
+  const gone=engine({duration:120,onFetch:()=>{throw new Error('HTTP 404 range https://kwcommons.kw.ac.kr/x.mp4');}});
+  await gone.handlers.enqueue({contentId:id});
+  await until(()=>gone.fetches.length>=1);await gone.clock.advance(1500);await gone.idle();
+  assert.equal((await gone.store.get('lectures',id)).state,'error');
+  assert.match((await gone.store.get('lectures',id)).error,/^강의 영상을 받지 못했어요 \(HTTP 404\)\. .*기록 삭제 후 지금 요약/);
+  assert.equal((await gone.handlers.jobs()).waiting,null);
 });
 
 test('quota resume starts at committed audio checkpoint and restores the pending slide',async()=>{

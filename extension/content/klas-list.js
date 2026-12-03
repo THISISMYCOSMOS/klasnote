@@ -15,7 +15,9 @@
       // 버튼 이름은 누르면 실제로 하는 일과 맞춘다: 완료된 강의도 확인 화면을 열고, 처리 중에는 누를 수 없다.
       const busy=['queued','running','summarizing'].includes(status.state),retry=['paused','error'].includes(status.state);
       view.button.textContent=busy?'처리 중':ready||status.state==='complete'?'확인하고 저장':retry?'다시 시도':'지금 요약';
-      view.button.disabled=!opened||busy;view.button.title=!opened?'강의를 한 번 열어 본 뒤 요약할 수 있습니다.':busy?'처리가 끝나면 다시 누를 수 있어요.':status.state==='complete'?'확인 화면에서 저장된 결과를 다시 받습니다 (AI 재호출 없음).':ready?'처리가 끝났어요. 확인 화면에서 저장합니다.':'로컬 처리 후 확장 화면에서 전송량을 확인합니다.';
+      // 원문만 모드에서 '확인하고 저장'은 'HTML 받기'와 같은 일을 해서 버튼이 둘로 보였다. 'HTML 받기'만 남긴다.
+      view.button.hidden=current.settings?.mode!=='ai'&&(ready||status.state==='complete');
+      view.button.disabled=!opened||busy;view.button.title=!opened?'강의를 한 번 열어 본 뒤 요약할 수 있습니다.':busy?'처리가 끝나면 다시 누를 수 있어요.':status.state==='complete'?'확인 화면에서 저장된 결과를 다시 받습니다 (AI 재호출 없음).':ready?'처리가 끝났어요. 확인 화면에서 저장합니다.':retry?'멈춘 곳부터 이어서 받아써요.':'받아쓰기를 바로 시작해요. 끝나면 HTML 받기(또는 AI 모드의 확인하고 저장)를 고를 수 있어요.';
       // 요약 전이어도 받아쓰기가 끝났으면 원문 HTML을 받을 수 있다.
       view.folder.hidden=!Number.isInteger(status.downloadId);
       view.download.hidden=!(['done','awaiting_confirmation','complete'].includes(status.state)||status.transcribed===true);

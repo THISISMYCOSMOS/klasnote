@@ -98,3 +98,4 @@ details.more-details summary { cursor: pointer; color: var(--burgundy-deep); fon
 .confirm-dialog h2 { margin: 0 0 8px; color: var(--burgundy-deep); }
 .confirm-dialog p { margin: 0 0 14px; font-size: 13px; white-space: pre-line; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.btn--danger[data-armed] { background: var(--danger); color: #fff; }

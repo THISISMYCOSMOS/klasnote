@@ -24,6 +24,7 @@ function el(id) { return document.getElementById(id); }
 
 let scene;
 let helpOpen = false;
+let aiMode = false; // 원문만 모드에서는 '확인하고 저장'이 'HTML 받기'와 같은 일을 해서 숨긴다.
 const pending = new Set(); // 응답 대기 중인 contentId (중복 클릭 방지)
 let lastQueue = []; // 받아쓰기 대기열 순서(getState의 queue)
 // 접어 둔 과목. 이 브라우저에만 기억한다(저장소가 막혀 있으면 이번 화면에서만 유지).
@@ -79,7 +80,7 @@ function actionFor(contentId, status) {
   switch (status.state) {
     case 'awaiting_confirmation':
     case 'done':
-      return { label: '확인하고 저장', type: 'openConfirm', payload: { contentId, force: false } };
+      return aiMode ? { label: '확인하고 저장', type: 'openConfirm', payload: { contentId, force: false } } : null;
     case 'paused':
     case 'error':
       return { label: '다시 시도', type: 'startProcessing', payload: { contentId } };
@@ -160,6 +161,8 @@ function buildItem(contentId, status, metadata, opened) {
       if (res && res.ok === false) {
         showError(res.error || '요청을 처리하지 못했어요.');
       }
+      // 확인 화면은 이 패널 안에서 연다. 패널 경로만 바꾸면 탭별 패널이 목록에 머물렀다(E2E 실측).
+      if (res?.ok && typeof res.url === 'string' && /^confirm\.html\?/.test(res.url)) { location.assign(res.url); return; }
       await refresh();
     });
     row.appendChild(btn);
@@ -302,6 +305,7 @@ async function refresh() {
   }
   setBanner('연결됨', 'ok');
   const settings = res.settings || {};
+  aiMode = settings.mode === 'ai';
   const needsSetup = settings.consent !== true;
 
   el('setupCard').hidden = !needsSetup;
@@ -403,9 +407,19 @@ function init() {
   el('settingsBtn').addEventListener('click', (e) => { if (e.isTrusted) openOptions(); });
   el('setupBtn').addEventListener('click', (e) => { if (e.isTrusted) openConsentOnce(); });
   el('helpBtn').addEventListener('click', (e) => { if (e.isTrusted) toggleHelp(!helpOpen); });
+  // 전체 삭제는 팝업 없이 두 번 눌러야 지운다. 바로 옆 '사용방법'을 누르려다 받아쓰기 전부를 잃는 일을 막는다.
+  let armTimer = null;
+  const disarm = () => { clearTimeout(armTimer); armTimer = null; const b = el('deleteAllBtn'); b.textContent = '전체 삭제'; delete b.dataset.armed; };
   el('deleteAllBtn').addEventListener('click', async (e) => {
     if (!e.isTrusted) return;
     const btn = el('deleteAllBtn');
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1';
+      btn.textContent = '한 번 더 누르면 전체 삭제';
+      armTimer = setTimeout(disarm, 4000);
+      return;
+    }
+    disarm();
     btn.disabled = true;
     clearError();
     const res = await callBg('deleteAll');

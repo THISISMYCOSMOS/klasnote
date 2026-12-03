@@ -9,11 +9,16 @@ import {buildReport} from './src/core/report.js';
 import * as store from './src/core/store.js';
 const MAX_WINDOW_BYTES=32*1024*1024,MODEL='whisper-large-v3-turbo';
 const queue=[],cancelled=new Set();
-let running=null,activeAbort=null,waiting=null,retryAt=0,retryTimer=null,lastGroqAt=0;
+let running=null,activeAbort=null,waiting=null,retryAt=0,retryTimer=null,lastGroqAt=0,transientFails=0;
+// 와이파이 끊김·절전 복귀·Groq 5xx는 잠깐 뒤 저절로 다시 시도한다(전에는 키 문제처럼 수동 재개를 기다렸다).
+// 계속 실패하면 수동 대기로 넘겨 끝없이 요청하지 않는다.
+const TRANSIENT_DELAYS=[30e3,60e3,120e3,240e3,300e3,300e3];
 const pausedError=()=>Object.assign(new Error('사용자가 중지함'),{paused:true});
 async function bg(type,data={}){const r=await chrome.runtime.sendMessage({target:'bg',type,...data});if(!r?.ok)throw Object.assign(new Error(r?.error||'연결 프로그램이 응답하지 않습니다.'),{code:r?.code,retryAt:r?.retryAt});return r;}
 const status=(contentId,patch)=>chrome.runtime.sendMessage({target:'bg',type:'status',contentId,patch}).catch(()=>{});
 function abortable(promise,signal){return new Promise((resolve,reject)=>{const abort=()=>finish(reject,pausedError());const finish=(fn,v)=>{signal.removeEventListener('abort',abort);fn(v);};Promise.resolve(promise).then(v=>finish(resolve,v),e=>finish(reject,e));signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();});}
+// 재개 시각을 한국어로 짧게(오늘이면 시각만). 브라우저 언어가 영어여도 '12/3/2026, 5:48:46 AM' 대신 '오후 3:12'로 보인다.
+const whenText=t=>{const d=new Date(t),same=d.toDateString()===new Date().toDateString();return d.toLocaleString('ko-KR',same?{hour:'numeric',minute:'2-digit'}:{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});};
 const mmss=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(Math.floor(x%60)).padStart(2,'0');
 async function run(job){
  const {contentId}=job,controller=new AbortController(),signal=controller.signal;activeAbort=controller;
@@ -43,6 +48,7 @@ async function run(job){
    checkCancel();const audio=remuxAudioM4a(mp4,w.audio);
    await status(contentId,{step:'Groq 받아쓰기 '+mmss(t)+'~'+mmss(aEnd)});
    const result=await abortable(bg('transcribeAudio',{contentId,audioB64:audioBase64(audio.bytes),offset:audio.offset,duration:audio.duration}),signal);
+   transientFails=0;
    checkCancel();
    if(!Array.isArray(result.segments))throw new Error('받아쓰기 응답 형식 오류');
    // HTML에 표시할 모델명은 연결 프로그램이 실제로 쓴 값을 따른다(MODEL은 응답 전 표시용 기본값).
@@ -77,7 +83,7 @@ async function recheckNumbers({contentId,mp4,audio,segs,signal}){
    const r=await abortable(bg('transcribeAudio',{contentId,audioB64:audioBase64(clip.bytes),offset:clip.offset,duration:clip.duration}),signal);
    const mismatch=Array.isArray(r.segments)?numberMismatch(s,r.segments):null;
    if(mismatch)s.numberCheck=mismatch.alt.slice(0,200);
-  }catch(e){if(signal.aborted||e.paused)throw e;}
+  }catch(e){if(signal.aborted||e.paused||e.code==='ABORTED')throw e;}
   finally{lastGroqAt=Date.now();}
  }
 }
@@ -86,10 +92,24 @@ function scheduleQuota(){clearTimeout(retryTimer);retryTimer=setTimeout(()=>{if(
 async function pump(){
  if(running||waiting||!queue.length)return;running=queue.shift();
  try{await run(running);}catch(e){
-  const stopped=!!e.paused||cancelled.has(running.contentId);cancelled.delete(running.contentId);
-  const held=!stopped&&(e.code==='GROQ_RATE_LIMIT'||['GROQ_AUTH','GROQ_TRANSIENT','GROQ_MODEL_UNAVAILABLE'].includes(e.code)||/네이티브 호스트|연결 프로그램|Native host/i.test(e.message));
-  if(held){queue.unshift(running);waiting=e.code==='GROQ_RATE_LIMIT'?'rate':'connection';retryAt=waiting==='rate'?Math.max(Date.now()+1000,Number(e.retryAt)||Date.now()+60000):0;
-   await status(running.contentId,{state:'queued',error:null,step:waiting==='rate'?'Groq 한도 대기 · '+new Date(retryAt).toLocaleString()+' 이후 자동 재개':'Groq 연결 대기 · 설정에서 키 확인 후 연결 테스트를 눌러 주세요.'});if(waiting==='rate')scheduleQuota();
+  // ABORTED: 백그라운드가 사용자 중지로 끊은 Groq 요청. 메시지 순서와 관계없이 '일시정지'로 본다.
+  const stopped=!!e.paused||e.code==='ABORTED'||cancelled.has(running.contentId);cancelled.delete(running.contentId);
+  // 강의 영상 서버(kwcommons)에 닿지 못한 경우: 네트워크 오류(TypeError: Failed to fetch)나 5xx. 404 등은 다시 해도 같아 제외.
+  const mediaNet=!e.code&&((e.name==='TypeError'&&/fetch|network/i.test(e.message))||/^HTTP (5\d\d|408) /.test(e.message));
+  const transient=e.code==='GROQ_TRANSIENT'||mediaNet,retryable=!stopped&&transient&&transientFails<TRANSIENT_DELAYS.length;
+  const held=!stopped&&(e.code==='GROQ_RATE_LIMIT'||['GROQ_AUTH','GROQ_TRANSIENT','GROQ_MODEL_UNAVAILABLE'].includes(e.code)||retryable||/네이티브 호스트|연결 프로그램|Native host/i.test(e.message));
+  if(mediaNet&&!retryable&&!stopped)e=new Error('강의 영상 서버에 계속 연결되지 않아요. 인터넷을 확인한 뒤 다시 시도를 눌러 주세요. ('+String(e.message).slice(0,80)+')');
+  // 영상 주소는 처음 처리할 때 저장해 다시 시도에도 그대로 쓴다. 학교가 영상을 바꾸면 기록을 지워야 새 주소를 읽는다.
+  const gone=!e.code&&/^HTTP (403|404|410) /.exec(e.message);
+  if(gone&&!stopped)e=new Error('강의 영상을 받지 못했어요 ('+gone[0].trim()+'). KLAS에서 강의가 재생되는지 확인하고, 학교에서 영상을 바꿨다면 기록 삭제 후 지금 요약을 눌러 주세요.');
+  if(held){queue.unshift(running);
+   waiting=e.code==='GROQ_RATE_LIMIT'?'rate':retryable?'retry':'connection';
+   retryAt=waiting==='rate'?Math.max(Date.now()+1000,Number(e.retryAt)||Date.now()+60000):waiting==='retry'?Date.now()+TRANSIENT_DELAYS[transientFails++]:0;
+   const step=waiting==='rate'?'Groq 한도 대기 · '+whenText(retryAt)+' 이후 자동 재개 (Chrome을 켜 두세요)'
+    :waiting==='retry'?(mediaNet?'강의 영상 서버':'Groq')+' 연결이 잠시 안 돼요 · '+whenText(retryAt)+' 자동 재시도 (인터넷 연결 확인, Chrome을 켜 두세요)'
+    :e.code==='GROQ_TRANSIENT'?'Groq에 계속 연결되지 않아요 · 인터넷을 확인한 뒤 설정에서 연결 테스트·대기 재개를 눌러 주세요.'
+    :'Groq 연결 대기 · 설정에서 키 확인 후 연결 테스트를 눌러 주세요.';
+   await status(running.contentId,{state:'queued',error:null,step});if(retryAt)scheduleQuota();
   }else{const lec=await store.get('lectures',running.contentId);if(lec)await store.put('lectures',{...lec,state:stopped?'paused':'error',error:stopped?null:String(e.message||e)});
    await status(running.contentId,stopped?{state:'paused',step:'일시정지'}:{state:'error',step:'오류',error:String(e.message||e).slice(0,300)});}
  }finally{running=null;if(queue.length&&!waiting)pump();}
@@ -108,7 +128,7 @@ const handlers = {
   async playerAlive(){return {};},
   async jobs(){return {running:running?.contentId??null,queued:queue.map(j=>j.contentId),waiting, retryAt:retryAt||null};},
   async pauseQueue(){waiting='connection';clearTimeout(retryTimer);retryAt=0;if(running){cancelled.add(running.contentId);activeAbort?.abort();bg('cancelAudio',{contentId:running.contentId}).catch(()=>{});}return {};},
-  async resumeQueue(){if(waiting==='rate'&&Date.now()<retryAt)return {waiting:true,retryAt};waiting=null;retryAt=0;clearTimeout(retryTimer);pump();return {};},
+  async resumeQueue(){if(waiting==='rate'&&Date.now()<retryAt)return {waiting:true,retryAt};waiting=null;retryAt=0;transientFails=0;clearTimeout(retryTimer);pump();return {};},
   async lecture({contentId}){return {item:await store.get('lectures',contentId)};},
   async getSummary({contentId}){return {item:await store.get('summaries',contentId)};},
   async saveSummary({contentId,item}){await store.put('summaries',{...item,contentId});return {};},

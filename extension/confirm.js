@@ -176,7 +176,10 @@ function onCancel(e) {
   window.close();
 }
 async function returnToList(){
-  try{await chrome.sidePanel.setOptions(panelOptions());}catch{el('loadingMsg').textContent='목록을 열지 못했어요. 확장 아이콘으로 다시 열어주세요.';}
+  // 다음에 패널을 열 때 목록이 뜨도록 경로를 되돌리고, 이 패널 문서도 직접 목록으로 이동한다.
+  // 패널 안에서 연 확인 화면은 경로가 이미 목록이라 경로만 바꿔서는 돌아가지 않는다.
+  try{await chrome.sidePanel.setOptions(panelOptions());}catch{}
+  location.replace('sidepanel.html');
 }
 
 function init() {

@@ -199,23 +199,37 @@ function buildLectureItem(item) {
   // 기록 목록 버튼의 결과·오류는 이 카드 안(#libraryResult)에 보여 준다. 화면 위쪽 AI 설정 칸에 뜨면 보이지 않는다.
   const report = (res, what) => { if (res && res.ok === false) showTemp(el('libraryResult'), `${what} 실패: ${res.error || ''}`, 8000); };
 
-  if (stateKey === 'awaiting_confirmation') {
+  // 사이드패널·KLAS 목록과 같은 기준: 받아쓰기가 끝났으면 요약이 없어도(원문만 모드 포함) 원문 HTML을 받을 수 있다.
+  const transcribed = ['done', 'awaiting_confirmation', 'complete'].includes(status?.state) || status?.transcribed === true || item.state === 'done';
+  const aiMode = latest.settings?.mode === 'ai';
+  const busy = BUSY_STATES.has(status?.state);
+
+  // 버튼 이름은 목록·패널과 맞춘다. 받아쓰기가 끝난 강의에 '지금 요약'이 떠서 무엇을 하는지 알 수 없었고,
+  // 원문만 모드에서는 'HTML 받기'와 같은 일을 하는 버튼이 하나 더 보였다.
+  if (stateKey === 'awaiting_confirmation' && aiMode) {
     actions.appendChild(makeBtn('검토하기', 'btn--primary', async () => {
       report(await callBg('openConfirm', { contentId: item.contentId, force: false }), '확인 화면 열기');
     }));
-  } else {
-    const runBtn = makeBtn(hasSummary ? '요약 다시 만들기' : '지금 요약', 'btn--primary', async () => {
+  } else if (transcribed && aiMode) {
+    const runBtn = makeBtn(hasSummary ? '요약 다시 만들기' : '확인하고 저장', 'btn--primary', async () => {
       report(await callBg('openConfirm', { contentId: item.contentId, force: hasSummary }), '확인 화면 열기');
     });
-    if (!opened) {
+    if (hasSummary) runBtn.title = '새로 요약하면 AI 사용량을 다시 씁니다. 보내기 전에 확인 화면이 떠요.';
+    if (!opened) { runBtn.disabled = true; runBtn.title = '이 강의를 한 번 이상 열어본 뒤에 사용할 수 있어요.'; }
+    actions.appendChild(runBtn);
+  } else if (!transcribed && !busy) {
+    // 받아쓰기가 중간에 멈춘 강의: 목록의 '다시 시도'와 같이 멈춘 곳부터 이어서 받아쓴다.
+    const runBtn = makeBtn('다시 시도', 'btn--primary', async () => {
       runBtn.disabled = true;
-      runBtn.title = '이 강의를 한 번 이상 열어본 뒤에 사용할 수 있어요.';
-    }
+      const res = await callBg('startProcessing', { contentId: item.contentId });
+      runBtn.disabled = false;
+      if (res.ok === false) report(res, '다시 시도');
+      else showTemp(el('libraryResult'), '멈춘 곳부터 이어서 받아쓰기를 시작했어요.');
+      refresh();
+    });
+    if (!opened) { runBtn.disabled = true; runBtn.title = '이 강의를 한 번 이상 열어본 뒤에 사용할 수 있어요.'; }
     actions.appendChild(runBtn);
   }
-
-  // 사이드패널·KLAS 목록과 같은 기준: 받아쓰기가 끝났으면 요약이 없어도(원문만 모드 포함) 원문 HTML을 받을 수 있다.
-  const transcribed = ['done', 'awaiting_confirmation', 'complete'].includes(status?.state) || status?.transcribed === true || item.state === 'done';
   if (hasSummary || transcribed) {
     const dl = makeBtn(hasSummary ? '다운로드' : 'HTML 받기', 'btn--ghost', async () => {
       dl.disabled = true;
@@ -338,8 +352,18 @@ function gatherSettingsFromForm() {
 
 async function groqStatus(){const r=await callBg('groqStatus');el('groqState').textContent=r.ok===false?'연결 프로그램 확인 필요: '+r.error:r.configured?'Groq 키 저장됨 · 연결 테스트를 눌러 확인하세요.':'Groq API 키가 없습니다.';}
 function wireEvents() {
+  // 전체 삭제는 팝업 없이 두 번 눌러야 지운다(사이드패널과 같은 방식).
+  let armTimer = null;
+  const disarm = () => { clearTimeout(armTimer); armTimer = null; el('deleteAllBtn').textContent = '전체 삭제'; delete el('deleteAllBtn').dataset.armed; };
   el('deleteAllBtn').addEventListener('click', async (e) => {
     if (!e.isTrusted) return;
+    if (!el('deleteAllBtn').dataset.armed) {
+      el('deleteAllBtn').dataset.armed = '1';
+      el('deleteAllBtn').textContent = '한 번 더 누르면 전체 삭제';
+      armTimer = setTimeout(disarm, 4000);
+      return;
+    }
+    disarm();
     el('deleteAllBtn').disabled = true;
     const res = await callBg('deleteAll');
     el('deleteAllBtn').disabled = false;

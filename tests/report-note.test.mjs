@@ -13,6 +13,11 @@ test('lecture note displays whole-lecture points and evidence while keeping slid
   assert.match(html,/body\[data-view=sum\] \.card\{display:none\}/);
   assert.match(html,/body\[data-view=raw\] \.lecture-summary\{display:none\}/);
 });
+test('a raw-only report hides the 요약만/원문만 switch that would show an empty page',async()=>{
+  const lecture={title:'강의',duration:60},groups=[{start:0,end:60,segs:[{start:1,end:3,text:'원문'}]}];
+  assert.doesNotMatch(await buildReport({lecture,groups,summary:null,meta:{}}),/class="view"/);
+  assert.match(await buildReport({lecture,groups,summary:{overview:'개요',exam:[],slides:[]},meta:{}}),/class="view"[^>]*><button data-v="both"/);
+});
 test('standalone report links only a valid lecture to the restricted note entry',async()=>{
   const base={lecture:{contentId:'ABCDEF1234567890',title:'강의',duration:60},groups:[],summary:null,meta:{extensionId}};
   const html=await buildReport(base);

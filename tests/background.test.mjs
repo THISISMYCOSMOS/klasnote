@@ -18,16 +18,16 @@ globalThis.chrome={
     sendMessage:async m=>{
       if(m.target!=='offscreen')return;
       engineCount++;
-      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
+      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return {ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
     },
     connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;timer=setTimeout(()=>onMessage(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}}),nativeDelay);}};},
   },
   downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;}},
   offscreen:{createDocument:async()=>{},closeDocument:async()=>{}},tabs:{create:async()=>({id:2})}
 };
-let panelPaths=[],panelCalls=[],removedIds=[],listItems=[];
-chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);}};
-const {route,friendlyError}=await import('../extension/background.js');
+let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[];
+chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);panelSeq.push('open');},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);panelSeq.push('set:'+options.path);}};
+const {route,friendlyError,downloadNames}=await import('../extension/background.js');
 const send=(type,extra={})=>route({type,...extra},ui);
 
 test('strict sender routes reject external and lookalike pages',()=>{
@@ -39,8 +39,8 @@ test('strict sender routes reject external and lookalike pages',()=>{
 test('KLAS controls open only their own tab side panel without starting processing',async()=>{
   reset();panelOpens=[];
   const listSender={id:ext,url:'https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do',tab:{id:27}};
-  await route({type:'openPanel',tabId:999},listSender);
-  assert.deepEqual(panelOpens,[{tabId:27}]);assert.equal(engineCount,0);assert.equal(nativeCount,0);
+  panelSeq=[];await route({type:'openPanel',tabId:999},listSender);
+  assert.deepEqual(panelOpens,[{tabId:27}]);assert.deepEqual(panelSeq,['set:sidepanel.html','open']);assert.equal(engineCount,0);assert.equal(nativeCount,0);
   await assert.rejects(route({type:'openPanel'},{...listSender,url:'https://example.com/'}),/발신자/);
   assert.equal(panelOpens.length,1);
 });
@@ -56,13 +56,17 @@ test('KLAS header exposes only aggregate status and panel opening, never process
   assert.equal(classifySender({...sender,frameId:1},self,ext),null);
 });
 test('manual row and sidebar actions review in the panel without invoking the engine or AI',async()=>{
-  reset();panelPaths=[];
+  reset();panelPaths=[];panelSeq=[];
   const listSender={id:ext,url:'https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do',tab:{id:27}};
   const row=await route({type:'manualSummary',contentId:id},listSender);assert.equal(row.panel,true);
-  const pane=await route({type:'openConfirm',contentId:id},{id:ext,url:self+'sidepanel.html'});assert.equal(pane.panel,true);
-  assert.equal(panelPaths.length,2);assert.match(panelPaths[0],/confirm\.html\?id=0123456789abcdef&panel=1&tab=27$/);assert.match(panelPaths[1],/&panel=1$/);
+  // Chrome은 이미 열린 패널을 나중에 바꾼 탭 경로로 옮기지 않는다(E2E 실측). 경로를 먼저 정하고 연다.
+  assert.match(panelSeq[0],/^set:confirm\.html\?id=0123456789abcdef&panel=1&tab=27$/);assert.equal(panelSeq[1],'open');
+  // 패널 안의 버튼은 경로를 바꾸지 않고, 패널 문서가 직접 이동할 주소를 돌려받는다.
+  const pane=await route({type:'openConfirm',contentId:id},{id:ext,url:self+'sidepanel.html'});
+  assert.equal(pane.panel,true);assert.equal(pane.url,'confirm.html?id=0123456789abcdef&panel=1');assert.equal(panelPaths.length,1);
   assert.equal(engineCount,0);assert.equal(nativeCount,0);
-  delete data.opened[id];await assert.rejects(route({type:'manualSummary',contentId:id},listSender),/열어/);assert.equal(panelPaths.length,2);
+  // 열지 않은 강의는 거부하고, 미리 바꾼 탭 경로를 목록으로 되돌린다(다음에 패널을 열 때 막힌 확인 화면이 뜨지 않게).
+  delete data.opened[id];await assert.rejects(route({type:'manualSummary',contentId:id},listSender),/열어/);assert.equal(panelPaths.at(-1),'sidepanel.html');
   // 탭별 패널로 연 확인 화면은 그 탭의 경로를 목록으로 되돌린다(전역 경로만 바꾸면 탭 경로가 이겨 버튼이 먹지 않았다).
   panelCalls=[];await route({type:'resetPanel',tabId:27},{id:ext,url:self+'confirm.html?id='+id+'&panel=1&tab=27'});assert.deepEqual(panelCalls,[{tabId:27,path:'sidepanel.html'}]);
   panelCalls=[];await route({type:'resetPanel',tabId:'27'},{id:ext,url:self+'confirm.html?id='+id+'&panel=1'});assert.deepEqual(panelCalls,[{path:'sidepanel.html'}]);
@@ -212,6 +216,18 @@ test('cancellation during storage permission check never starts a late remote re
  await route({type:'cancelAudio',contentId:id},engineSender);release();await rejected;
  assert.equal(nativeCount,0);chrome.storage.local.get=original;
 });
+test('stopping a transcription tells the engine first, so the lecture pauses instead of turning into an error',async()=>{
+ // E2E 실측: Groq 요청을 먼저 끊으면 처리 문서가 그 실패를 일반 오류로 받아 강의가 '오류'가 됐다.
+ reset();nativeDelay=1000;engineLog=[];
+ const engineSender={id:ext,url:self+'offscreen.html'};
+ const pending=route({type:'transcribeAudio',contentId:id,audioB64:'fixture',offset:0,duration:1},engineSender);
+ const failure=pending.then(()=>null,e=>{engineLog.push('aborted');return e;});
+ while(nativeCount===0)await new Promise(r=>setTimeout(r,1));
+ await send('cancel',{contentId:id});const e=await failure;
+ assert.deepEqual(engineLog,['cancel','aborted']);
+ assert.equal(e.code,'ABORTED');assert.notEqual(data.statuses[id]?.state,'error');
+ nativeDelay=5;
+});
 test('the KLAS list can save a raw HTML once transcription is done, without an AI summary',async()=>{
  reset();
  const listSender={id:ext,url:'https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do',tab:{id:11}};
@@ -233,7 +249,8 @@ test('an outdated Claude Code error is explained in Korean and the raw HTML stay
  reset();lectureState='done';nativeFail=cli;
  try{
   const ready=await send('prepareNote',{contentId:id});
-  await assert.rejects(send('summarize',{contentId:id,requestId:ready.requestId}));
+  // 확인 화면은 거부 메시지를 그대로 보여 준다. 목록과 같은 한국어 안내여야 한다.
+  await assert.rejects(send('summarize',{contentId:id,requestId:ready.requestId}),/^Error: Claude Code가 오래되어/);
  }finally{nativeFail=null;}
  assert.equal(data.statuses[id].state,'error');assert.equal(data.statuses[id].transcribed,true);
  assert.match(data.statuses[id].error,/claude update/);
@@ -303,4 +320,27 @@ test('deleting removes the record and hides the lecture; delete all skips lectur
  assert.equal(r.skipped,1);assert.equal(r.removed,1);assert.equal(data.statuses[c].state,'running');assert.equal(data.dismissed[c],undefined);
  assert.ok(data.dismissed[b]);assert.ok(removedIds.includes(b));
  const st=await send('getState');assert.ok(st.dismissed[id]&&st.dismissed[b]);
+});
+
+test('a download path Chrome rejects falls back to a plain name instead of showing "Invalid filename"',async()=>{
+ // E2E 실측: OS가 한글 폴더 이름을 못 쓰는 설정에서 chrome.downloads가 'Invalid filename'을 던졌고 그 영어 문구가 학생에게 그대로 보였다.
+ reset();data.settings.mode='local';data.statuses[id]={state:'done',transcribed:true};data.metadata[id].week=3;
+ const original=chrome.downloads.download,names=[];let rejectAll=false;
+ chrome.downloads.download=async args=>{names.push(args.filename);if(rejectAll||args.filename.startsWith('KLAS요약/'))throw Error('Invalid filename');return 77;};
+ try{
+  const r=await send('download',{contentId:id});
+  assert.equal(r.downloadId,77);assert.deepEqual(names,['KLAS요약/과목/3주차__CON.html',`klasnote-3w_${id}.html`]);
+  assert.equal(data.statuses[id].downloadId,77);
+  names.length=0;rejectAll=true;
+  await assert.rejects(send('download',{contentId:id}),e=>/파일 이름을 만들지 못했어요/.test(e.message)&&!/Invalid filename/.test(e.message));
+  assert.equal(names.length,2);
+ }finally{chrome.downloads.download=original;}
+});
+
+test('file names do not repeat the week when the KLAS title already starts with it',()=>{
+ assert.deepEqual(downloadNames({course:'운영체제',week:4},'4주차 1차시 메모리 관리',id),['KLAS요약/운영체제/4주차 1차시 메모리 관리.html',`klasnote-4w_${id}.html`]);
+ assert.equal(downloadNames({course:'운영체제',week:4},'메모리 관리',id)[0],'KLAS요약/운영체제/4주차_메모리 관리.html');
+ // 14주차 강의 제목이 '1'로 시작해도 1주차로 착각하지 않는다.
+ assert.equal(downloadNames({course:'과목',week:1},'14주차 복습',id)[0],'KLAS요약/과목/1주차_14주차 복습.html');
+ assert.deepEqual(downloadNames({},'제목',id),['KLAS요약/과목 미지정/제목.html',`klasnote-${id}.html`]);
 });
