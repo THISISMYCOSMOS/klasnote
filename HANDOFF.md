@@ -27,7 +27,7 @@
 
 HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.model`을 따른다(없으면 `MODEL` 기본값). 상태는 완료인데 이 Chrome 저장소에 받아쓰기가 없으면(다른 프로필·삭제) `download`가 상태를 `paused`로 되돌려 다시 받아쓰도록 안내한다. CLI 오류 중 Claude Code 버전이 낮다는 영어 메시지는 `friendlyError`가 `claude update` 안내로 바꾼다.
 
-큐·오류 처리(`offscreen.js` `pump`): 한 번에 한 강의. Groq 한도(`GROQ_RATE_LIMIT`)는 `retryAt`까지 대기 후 자동 재개, 키 오류·일시 오류·모델 없음·호스트 연결 실패는 대기 상태로 두고 설정의 "연결 테스트·대기 재개"로 풀린다. 그 밖의 오류는 `error`, 사용자가 멈추면 `paused`. `playerAlive` 신호는 더 이상 동시 작업 수를 줄이지 않는다(no-op).
+큐·오류 처리(`offscreen.js` `pump`): 한 번에 한 강의. Groq 한도(`GROQ_RATE_LIMIT`)는 `retryAt`까지 대기 후 자동 재개. 일시 오류(`GROQ_TRANSIENT`, 강의 영상 서버의 네트워크 오류·5xx)는 `waiting='retry'`로 30초·1·2·4·5·5분 뒤 자동 재시도하고(받아쓰기 한 번 성공하거나 수동 재개하면 횟수 초기화), 6번 실패하면 Groq은 수동 대기, 영상은 `error`로 넘긴다(2026-12-03 변경: 전에는 일시 오류도 수동 재개만 기다려 절전·와이파이 끊김 뒤 대기열이 멈췄다). 키 오류·모델 없음·호스트 연결 실패는 대기 상태로 두고 설정의 "연결 테스트·대기 재개"로 풀린다. 영상 403/404/410은 바로 `error`(영상 주소는 처음 처리 때 저장해 재사용하므로 '기록 삭제 후 지금 요약' 안내). 그 밖의 오류는 `error`, 사용자가 멈추면 `paused`. 중지(`cancel`)는 처리 문서에 먼저 알린 뒤 Groq 요청을 끊는다(순서가 반대면 끊긴 요청을 일반 실패로 받아 `error`가 됐다, 2026-12-03 E2E로 발견). 끊긴 요청은 `code:'ABORTED'`로 표시해 순서와 관계없이 `paused`로 본다. `playerAlive` 신호는 더 이상 동시 작업 수를 줄이지 않는다(no-op).
 
 ## 3. 확인된 외부 사실 (2026-10-04 실측, 다시 구하지 말 것)
 - KLAS 목록 `https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do`: Vue `$data.list` 항목에 `sbjt`(제목), `starting`=`https://kwcommons.kw.ac.kr/em/<contentId>`, `prog`, `weekNo`, `moduletitle`, `sdate/edate`, `evltnSe`. 행은 `<tr>`의 `보기` 버튼. 여러 학습창을 열면 마지막 창만 출석으로 인정된다는 경고문이 있다.
@@ -93,7 +93,9 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 - 무음 직후 타임스탬프가 무음 길이를 흡수할 수 있어 슬라이드와 어긋날 가능성이 있다(미검증).
 - 새 프롬프트(`lecture-points-v2`, 발화 단위 교정, 숫자 재확인 문구)로 한 AI 요약 전체 E2E는 아직 없다.
 - Claude Code CLI는 `claude-opus-5-5`를 쓰려면 2.1.280 이상이어야 한다(2026-10-05 2.1.289로 갱신해 쓰는 중).
-- `npm test`: `e098f94`에서 110/110 통과(2026-10-05). 모의·합성 데이터 기준이며 실제 Chrome·Groq E2E가 아니다.
+- `npm test`: 126/126 통과(2026-12-03). 모의·합성 데이터 기준이다.
+- 가상 사용자 E2E(2026-12-03): 로컬 HTTPS 서버가 KLAS 목록·KWCommons(`content.php`, mp4 Range)를 흉내 내고, 연결 프로그램 안 Groq·`claude` CLI를 모의로 바꾼 Chromium(Linux, `--host-resolver-rules`)에 `setup.mjs --install-only`로 설치한 확장으로 사용자 흐름 약 100개 항목을 확인했다(첫 실행·키 저장·처리·목록/패널 진행률·원문 HTML·중지/재개·429·401·AI 요약·CLI 오류·전체 삭제·Chrome 재시작 복구·확장 새로고침·영상 서버 끊김·사이드패널 확인 화면). 실제 KLAS·Groq·Windows/Mac Chrome이 아니다.
+- 압축 해제 확장은 디스크의 파일을 바꿔도 `chrome://extensions` 새로고침 전까지 **예전 서비스 워커를 계속 실행**한다(E2E 실측). 업데이트 안내는 항상 '확장 새로고침 + KLAS F5'.
 
 남은 일(순서대로)
 1. 실제 KLAS 목록에서 컨트롤이 올바른 강의 행에 붙는지, `opened` 상태가 실제 iframe URL에서 오는지, 열지 않은 강의가 막히는지 확인. iframe URL 모양 확인.
