@@ -95,6 +95,16 @@ export function checkPayload(payload) {
   if(bytes>=64*1024*1024)throw new Error('전송 묶음이 64 MiB 이상입니다. 절약 프리셋을 선택하세요.');
   return bytes;
 }
+// Chrome이 영어로 주는 연결 오류 가운데 학생이 직접 고칠 수 있는 두 경우는 할 일을 알려 준다.
+// 웹스토어판 확장은 연결 프로그램 없이도 설치되므로 '없음'을 처음에 자주 만난다.
+// '거부'는 이 확장의 ID를 모르는 옛 연결 프로그램이다(0.1.8 이하는 ZIP판 ID만 허용).
+export const DOWNLOAD_PAGE = 'thisismycosmos.github.io/klasnote';
+export function nativeDisconnectError(message) {
+  const text = String(message || '');
+  if (/native messaging host not found/i.test(text)) return Object.assign(new Error(`연결 프로그램이 이 PC에 설치되어 있지 않아요. ${DOWNLOAD_PAGE} 에서 ZIP을 받아 install을 실행하세요.`), { code: 'NATIVE_MISSING' });
+  if (/native messaging host is forbidden/i.test(text)) return Object.assign(new Error(`이 PC의 연결 프로그램이 옛 버전이라 이 확장과 연결되지 않아요. ${DOWNLOAD_PAGE} 에서 새 ZIP을 받아 install을 다시 실행하세요.`), { code: 'NATIVE_FORBIDDEN' });
+  return new Error(text || '네이티브 호스트 연결이 끊겼습니다. 설치 상태를 확인하세요.');
+}
 // 받아쓰기 응답 검사는 연결 프로그램(호스트)에 있어 확장만 새로 받으면 옛 검사가 남는다(0.1.5 호스트는 버전을 보내지 않음).
 // 호스트 버전이 확장과 다르면 오류 문구 뒤에 install을 다시 실행하라는 안내를 붙인다.
 export function hostUpdateHint(message, hostVersion, extensionVersion) {

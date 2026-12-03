@@ -1,4 +1,4 @@
-import {DEFAULT_SETTINGS,validId,cleanSettings,cleanMeta,safeName,classifySender,parseSummary,checkPayload,hostUpdateHint} from './src/core/policy.js';
+import {DEFAULT_SETTINGS,validId,cleanSettings,cleanMeta,safeName,classifySender,parseSummary,checkPayload,hostUpdateHint,nativeDisconnectError} from './src/core/policy.js';
 import * as store from './src/core/store.js';
 import {SUMMARY_FORMAT} from './src/core/pack.js';
 
@@ -41,7 +41,7 @@ export function nativeCall(message,{signal}={}){
       signal?.addEventListener('abort',abort,{once:true});
       port=chrome.runtime.connectNative(HOST);
       port.onMessage.addListener(response=>response?.ok?finish(null,response):finish(Object.assign(new Error(response?.error||'네이티브 호스트 오류'),{code:response?.code,retryAt:response?.retryAt,hostVersion:response?.hostVersion})));
-      port.onDisconnect.addListener(()=>{const e=chrome.runtime.lastError;finish(new Error(e?.message||'네이티브 호스트 연결이 끊겼습니다. 설치 상태를 확인하세요.'));});
+      port.onDisconnect.addListener(()=>{finish(nativeDisconnectError(chrome.runtime.lastError?.message));});
       port.postMessage(message);
     }catch(e){finish(e);}
   });

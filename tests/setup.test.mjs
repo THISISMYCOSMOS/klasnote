@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {validateTarget,checkSource,toCrlf} from '../scripts/setup.mjs';
+import {validateTarget,checkSource,toCrlf,hostManifest} from '../scripts/setup.mjs';
+import {EXTENSION_ID,STORE_EXTENSION_ID,EXTENSION_IDS} from '../scripts/platform.mjs';
 const root=path.resolve(import.meta.dirname,'../../installer-fixtures');
 fs.mkdirSync(root,{recursive:true});
 test('installer rejects missing bundled dependencies before installation writes',()=>{
@@ -43,4 +44,13 @@ test('install fetches only pinned official Node.js builds, and only after asking
   assert.ok(cmd.indexOf('choice /c YN')>0&&cmd.indexOf('choice /c YN')<cmd.indexOf('get-node.ps1"'));
   assert.ok(mac.indexOf('read -r answer')>0&&mac.indexOf('read -r answer')<mac.indexOf('sh scripts/get-node.sh'));
   for(const f of ['scripts/get-node.ps1','scripts/get-node.sh','scripts/node-dist.txt'])assert.match(read('scripts/build-package.mjs'),new RegExp(`'${f.replace('.','\\.')}'`),f);
+});
+test('the connection program lets both the ZIP extension and the Web Store extension in',()=>{
+  // 웹스토어는 key를 뺀 패키지에 새 ID를 준다. 그 ID가 빠지면 스토어판은 "forbidden"으로 연결되지 않는다.
+  assert.equal(EXTENSION_IDS[0],EXTENSION_ID);
+  assert.ok(STORE_EXTENSION_ID===''||(/^[a-p]{32}$/.test(STORE_EXTENSION_ID)&&STORE_EXTENSION_ID!==EXTENSION_ID),STORE_EXTENSION_ID);
+  const m=JSON.parse(hostManifest('C:\\x\\host.bat'));
+  assert.deepEqual(m.allowed_origins,EXTENSION_IDS.map(id=>`chrome-extension://${id}/`));
+  for(const o of m.allowed_origins)assert.match(o,/^chrome-extension:\/\/[a-p]{32}\/$/);
+  assert.equal(m.name,'com.klas_summarizer.host');assert.equal(m.type,'stdio');
 });

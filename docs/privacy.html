@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개인정보 처리방침 · 클라스노트(klasnote)</title>
+<meta name="description" content="클라스노트(klasnote) Chrome 확장과 연결 프로그램이 어떤 데이터를 어디로 보내고 어디에 저장하는지 설명해요. 개발자에게는 아무것도 보내지 않아요.">
+<link rel="canonical" href="https://thisismycosmos.github.io/klasnote/privacy.html">
+<meta name="theme-color" content="#7a1f2e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237a1f2e'/%3E%3Cpath d='M20 18h18l8 8v20H20z' fill='%23fff'/%3E%3Cpath d='M26 32h14M26 38h10' stroke='%237a1f2e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --burgundy: #7a1f2e; --burgundy-deep: #591521; --burgundy-tint: #f7eef0;
+  --ink: #2b2b2b; --ink-soft: #5f5a5b; --bg: #fbfaf8; --card: #ffffff; --line: #ece6e3;
+  --note: #fff8e6; --note-line: #f0dca6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --burgundy: #e07a8b; --burgundy-deep: #f2a3b0; --burgundy-tint: #2e1a1e;
+    --ink: #ece8e6; --ink-soft: #b5adab; --bg: #171415; --card: #211d1e; --line: #3a3233;
+    --note: #2b2516; --note-line: #5a4a24;
+  }
+}
+:root[data-theme="dark"] {
+  --burgundy: #e07a8b; --burgundy-deep: #f2a3b0; --burgundy-tint: #2e1a1e;
+  --ink: #ece8e6; --ink-soft: #b5adab; --bg: #171415; --card: #211d1e; --line: #3a3233;
+  --note: #2b2516; --note-line: #5a4a24;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.75 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--burgundy); text-underline-offset: 3px; }
+a:hover { color: var(--burgundy-deep); }
+:focus-visible { outline: 3px solid var(--burgundy); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--card); }
+header.top .wrap { display: flex; align-items: center; min-height: 56px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+main { padding: 36px 0 24px; }
+h1 { font-size: clamp(26px, 5vw, 34px); line-height: 1.3; margin: 0 0 8px; letter-spacing: -.02em; }
+.meta { color: var(--ink-soft); font-size: 14px; margin: 0 0 24px; }
+h2 { font-size: 20px; margin: 36px 0 10px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 20px 0 6px; }
+p, li { margin: 6px 0; }
+ul { padding-left: 22px; }
+.summary { background: var(--note); border: 1px solid var(--note-line); border-radius: 14px; padding: 16px 20px; }
+.summary ul { margin: 6px 0 0; }
+.table { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 520px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font-weight: 700; background: var(--burgundy-tint); color: var(--burgundy-deep); }
+code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--burgundy-tint); color: var(--burgundy-deep); padding: 1px 6px; border-radius: 6px; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0 0; }
+footer { border-top: 1px solid var(--line); margin-top: 40px; padding: 24px 0 40px; font-size: 14px; color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="클라스노트 처음으로">
+      <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#7a1f2e"/><path d="M20 18h18l8 8v20H20z" fill="#fff"/><path d="M26 32h14M26 38h10" stroke="#7a1f2e" stroke-width="3" stroke-linecap="round"/></svg>
+      클라스노트
+    </a>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>개인정보 처리방침</h1>
+  <p class="meta">클라스노트(klasnote) Chrome 확장과 연결 프로그램 · 시행일 2026년 12월 3일</p>
+
+  <div class="summary">
+    <strong>요약</strong>
+    <ul>
+      <li>개발자는 어떤 데이터도 받지 않아요. 개발자가 운영하는 서버, 분석 도구, 광고가 없어요.</li>
+      <li>강의 음성은 <strong>학생 본인의 Groq API 키로</strong> Groq에 보내 받아쓰기해요. 처음에 동의해야 보내요.</li>
+      <li>받아쓴 글과 슬라이드는 <strong>AI 요약을 직접 확인했을 때만</strong> 학생 본인의 Claude Code 또는 Codex 계정으로 보내요.</li>
+      <li>나머지는 모두 학생 PC에만 저장되고, 언제든 지울 수 있어요.</li>
+    </ul>
+  </div>
+
+  <h2>1. 이 도구가 다루는 데이터</h2>
+  <ul>
+    <li><strong>KLAS 강의 정보:</strong> 온라인 강의 목록의 과목명, 교수명, 주차, 단원, 강의 제목, 학습 기간, 진도율. 학생이 KLAS에 로그인해 연 페이지에서만 읽어요.</li>
+    <li><strong>강의 음성과 슬라이드:</strong> 학생이 연 강의의 영상 서버(<code>kwcommons.kw.ac.kr</code>)에서 필요한 구간만 읽어요. 영상 파일은 저장하지 않고, 음성 구간과 슬라이드 사진만 처리해요.</li>
+    <li><strong>받아쓴 글과 요약:</strong> 받아쓰기 결과, 슬라이드 사진, AI 요약.</li>
+    <li><strong>Groq API 키:</strong> 학생이 설정 화면에 넣은 키.</li>
+    <li><strong>설정:</strong> 동의 여부, 요약 방식, 저장 폴더 등.</li>
+  </ul>
+  <p>KLAS 아이디, 비밀번호, 학번, 성적, 출석 정보는 읽거나 저장하지 않아요. 출석·진도에도 손대지 않아요.</p>
+
+  <h2>2. 데이터가 가는 곳</h2>
+  <div class="table">
+  <table>
+    <thead><tr><th>데이터</th><th>가는 곳</th><th>언제</th></tr></thead>
+    <tbody>
+      <tr><td>강의 음성(짧은 구간 단위)</td><td>Groq (<code>api.groq.com</code>), 학생 본인의 API 키로</td><td>학생이 음성 전송에 동의하고 처리를 시작했을 때</td></tr>
+      <tr><td>받아쓴 글, 일부 슬라이드 사진</td><td>학생 PC의 Claude Code(Anthropic) 또는 Codex(OpenAI), 학생 본인의 계정으로</td><td>AI 요약 확인 화면에서 학생이 직접 확인을 눌렀을 때만</td></tr>
+      <tr><td>그 밖의 모든 데이터</td><td>학생 PC 안에만 있어요</td><td>-</td></tr>
+      <tr><td>개발자</td><td><strong>아무것도 보내지 않아요</strong></td><td>-</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Groq, Anthropic, OpenAI로 보낸 데이터에는 각 회사의 개인정보 처리방침과 이용약관이 적용돼요. 이 회사들과는 학생 본인의 계정으로 직접 거래하며, 개발자는 그 계정이나 데이터에 접근할 수 없어요.</p>
+  <ul>
+    <li><a href="https://groq.com/privacy-policy/">Groq 개인정보 처리방침</a></li>
+    <li><a href="https://www.anthropic.com/legal/privacy">Anthropic 개인정보 처리방침</a></li>
+    <li><a href="https://openai.com/policies/privacy-policy/">OpenAI 개인정보 처리방침</a></li>
+  </ul>
+
+  <h2>3. 저장 위치와 보관 기간</h2>
+  <ul>
+    <li><strong>받아쓰기·슬라이드·요약·설정:</strong> 학생 PC의 Chrome 확장 저장소. 학생이 지울 때까지 남아요.</li>
+    <li><strong>Groq API 키와 저장 폴더 설정:</strong> 학생 PC의 연결 프로그램 폴더. 키는 확장 저장소에 남기지 않아요.</li>
+    <li><strong>결과 HTML:</strong> 학생 PC의 다운로드 폴더 또는 설정에서 고른 폴더.</li>
+  </ul>
+
+  <h2>4. 지우는 방법</h2>
+  <ul>
+    <li>패널이나 설정의 <strong>기록 삭제</strong>·<strong>전체 삭제</strong>로 받아쓰기와 요약을 지울 수 있어요.</li>
+    <li>설정에서 Groq API 키를 지울 수 있어요.</li>
+    <li>확장을 삭제하면 Chrome 확장 저장소가 지워져요. 연결 프로그램은 설치 폴더의 <code>uninstall</code>로 지워요.</li>
+    <li>이미 받은 HTML 파일은 학생이 직접 지워야 해요.</li>
+  </ul>
+
+  <h2>5. 판매·제3자 제공</h2>
+  <p>데이터를 팔거나, 광고에 쓰거나, 신용 평가 등 이 도구의 목적과 관계없는 일에 쓰지 않아요. 위 2번에 적은 곳 말고는 다른 곳에 보내지 않아요.</p>
+
+  <h2>6. 비공식 도구</h2>
+  <p>클라스노트는 광운대학교와 관계없는 비공식 개인 복습용 도구예요. 본인이 수강 중인 강의를 본인만 복습하는 데 쓰세요. 자세한 내용은 <a href="https://github.com/thisismycosmos/klasnote#9-사용-금지-사항-꼭-읽어-주세요">사용 금지 사항</a>을 보세요.</p>
+
+  <h2>7. 바뀌는 경우와 문의</h2>
+  <p>이 방침이 바뀌면 이 페이지에 시행일과 함께 올려요. 문의는 <a href="https://github.com/thisismycosmos/klasnote/issues">GitHub 저장소의 이슈</a>로 남겨 주세요.</p>
+
+  <hr>
+  <section lang="en">
+    <h2>Privacy policy (English summary)</h2>
+    <p>klasnote is an unofficial Chrome extension and companion program that helps a Kwangwoon University student transcribe and summarize online lectures they are enrolled in, for personal review.</p>
+    <ul>
+      <li><strong>No data goes to the developer.</strong> There is no developer server, analytics or advertising.</li>
+      <li><strong>Lecture audio</strong> is sent in short segments to Groq (<code>api.groq.com</code>) with the user's own API key, only after the user consents to audio transfer and starts processing.</li>
+      <li><strong>Transcripts and some slide images</strong> are sent to Anthropic (Claude Code) or OpenAI (Codex) through the user's own account on their PC, only when the user explicitly confirms an AI summary.</li>
+      <li><strong>Everything else stays on the user's PC:</strong> transcripts, slide images and summaries in Chrome extension storage; the Groq API key and save-folder setting in the companion program's folder; HTML notes in the folder the user chooses.</li>
+      <li>The extension reads course and professor names, weeks, lecture titles, study periods and progress from KLAS pages the user opens, and reads lecture media from <code>kwcommons.kw.ac.kr</code>. It does not read or store KLAS login credentials, student IDs, grades or attendance, and never changes attendance or progress.</li>
+      <li>Data is never sold, used for advertising, or used for purposes unrelated to the extension's single purpose.</li>
+      <li>Users can delete records in the side panel or settings, remove the Groq key in settings, and uninstall the extension and companion program at any time.</li>
+      <li>Contact: <a href="https://github.com/thisismycosmos/klasnote/issues">GitHub issues</a>. Effective December 3, 2026.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>클라스노트(klasnote) · 광운대학교 KLAS 온라인 강의 복습용 비공식 Chrome 확장 · <a href="./">다운로드 페이지</a></p>
+  </div>
+</footer>
+</body>
+</html>

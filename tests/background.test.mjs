@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS,classifySender,safeName,parseSummary,cleanSettings,chec
 
 const id='0123456789abcdef',ext='klihhclhnhhmldcbnkpampimkjafmbdm',self=`chrome-extension://${ext}/`;
 const ui={id:ext,url:self+'confirm.html?id='+id,tab:{id:1}};
-let nativeLog=[],nativeHandler=null,nativeFail=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
+let nativeLog=[],nativeHandler=null,nativeFail=null,nativeLost=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
 let data,nativeCount,downloads,cache,pack,engineCount,nativeDelay=5,downloadFailures=0,panelOpens=[],lectureState='done',enqueueCount=0;
 const clone=v=>structuredClone(v);
 const summary={overview:'개요',slides:[{s:1,summary:['핵심'],comment:'설명'}],exam:['점검'],corrections:[]};
@@ -20,7 +20,7 @@ globalThis.chrome={
       engineCount++;
       switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:m.asText?{ok:true,html:'<html>x</html>',title:'CON'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};case 'contentTitle':engineLog.push('title:'+m.contentId);return {ok:true,title:contentTitle};default:throw Error('unexpected engine command '+m.cmd);}
     },
-    connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;nativeLog.push(m);timer=setTimeout(()=>onMessage(nativeHandler?.(m)??(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}})),nativeDelay);}};},
+    connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;nativeLog.push(m);if(nativeLost){const lost=nativeLost;setTimeout(()=>{chrome.runtime.lastError={message:lost};onDisconnect?.();chrome.runtime.lastError=null;},1);return;}timer=setTimeout(()=>onMessage(nativeHandler?.(m)??(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}})),nativeDelay);}};},
   },
   downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;},
     search:async q=>[{id:q.id,exists:true,state:downloadState,error:downloadError}],onChanged:{addListener(fn){downloadListeners.add(fn);},removeListener(fn){downloadListeners.delete(fn);}}},
@@ -212,6 +212,18 @@ test('Codex model setting is validated and used for Codex requests only',()=>{
 test('legacy consent never grants external audio consent and strips the local model',()=>{
  const migrated=cleanSettings({},{...DEFAULT_SETTINGS,consent:true,asrModel:'small'});
  assert.equal(migrated.asrConsent,false);assert.equal(Object.hasOwn(migrated,'asrModel'),false);
+});
+test('a missing or outdated connection program is explained in Korean with where to get it',async()=>{
+  const listSender={id:ext,url:'https://klas.kw.ac.kr/std/lis/evltn/OnlineCntntsStdPage.do',tab:{id:9}},options={id:ext,url:self+'options.html'};
+  try{
+    reset();enqueueCount=0;nativeLost='Specified native messaging host not found.';
+    await assert.rejects(route({type:'startProcessing',contentId:id},listSender),e=>e.code==='NATIVE_MISSING'&&/설치되어 있지 않아요.*thisismycosmos\.github\.io\/klasnote.*install/.test(e.message));
+    assert.equal(enqueueCount,0);
+    nativeLost='Access to the specified native messaging host is forbidden.';
+    await assert.rejects(route({type:'groqStatus'},options),e=>e.code==='NATIVE_FORBIDDEN'&&/옛 버전.*install을 다시 실행/.test(e.message));
+    nativeLost='Native host has exited.';
+    await assert.rejects(route({type:'groqStatus'},options),e=>e.message==='Native host has exited.');
+  }finally{nativeLost=null;}
 });
 test('Groq keys are available only through options, never KLAS or other extension views',async()=>{
  reset();const before=nativeCount;
