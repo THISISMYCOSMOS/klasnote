@@ -34,4 +34,14 @@ const r = process.platform === 'win32'
   ? spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-cf', out, 'klasnote'], { cwd: path.dirname(stage), stdio: 'inherit' })
   : spawnSync('zip', ['-qr', out, 'klasnote'], { cwd: path.dirname(stage), stdio: 'inherit' });
 if (r.status !== 0) throw Error('ZIP 생성 실패');
-console.log(`만들었습니다: ${path.relative(root, out)} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`);
+const size = `${(fs.statSync(out).size / 1e6).toFixed(1)} MB`;
+// 다운로드 안내 페이지(GitHub Pages: docs/index.html)의 받기 링크·버전·크기를 새 ZIP에 맞춘다. 커밋해야 페이지에 반영된다.
+const page = path.join(root, 'docs', 'index.html');
+if (fs.existsSync(page)) {
+  fs.writeFileSync(page, fs.readFileSync(page, 'utf8')
+    .replace(/klasnote-\d+\.\d+\.\d+\.zip/g, `klasnote-${version}.zip`)
+    .replace(/(<span data-zip-version>)[^<]*/g, `$1${version}`)
+    .replace(/(<span data-zip-size>)[^<]*/g, `$1${size}`)
+    .replace(/("softwareVersion": ")[^"]*/, `$1${version}`));
+}
+console.log(`만들었습니다: ${path.relative(root, out)} (${size})`);

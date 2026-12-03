@@ -81,6 +81,7 @@ HTML에 표시하는 받아쓰기 모델명은 호스트가 응답한 `result.mo
 - `install.cmd` → `scripts/setup.mjs --install-only`: `%LOCALAPPDATA%\KlasSummarizer`(Mac `~/Library/Application Support/KlasSummarizer`)에 `extension/`, `host.mjs`, `groq.mjs`, `host.bat`(`node.exe` 절대 경로), `host-config.json`, 소유 확인 파일을 쓰고, HKCU `Software\Google\Chrome\NativeMessagingHosts\com.klas_summarizer.host`를 등록한다(Mac은 NativeMessagingHosts 폴더). 다른 폴더·다른 호스트 등록이 있으면 보존하고 중단한다. 사용자는 `chrome://extensions`에서 설치된 `extension/` 폴더를 압축해제 로드한다.
 - 처음 설정: 동의 화면 → 설정에서 Groq 키 저장·음성 전송 동의 → (선택) Claude/Codex 로그인. `groq-config.json`은 호스트 폴더에 저장되며 `uninstall.ps1`이 폴더째 삭제한다.
 - `start.cmd` → `scripts/start.mjs`: 전용 Chrome 프로필로 확장을 연결하는 대체 경로(영구 등록 아님).
+- 다운로드 안내 페이지: `docs/index.html`(GitHub Pages, `main` 브랜치 `/docs`, `.nojekyll`로 Jekyll 끔). 주소 `https://thisismycosmos.github.io/klasnote/`. 받기 버튼은 `github.com/.../raw/main/downloads/klasnote-<버전>.zip`(바로 받아짐, 2026-12-03 확인)이고 `build-package.mjs`가 ZIP을 만들 때 링크·버전·크기를 고친다. 기능 소개는 배포된 ZIP 버전 기준으로만 쓴다.
 - 패키지: `scripts/build-package.mjs`가 `native-host/groq.mjs`·`savedir.mjs`를 포함한다. `save-config.json`(저장 폴더)도 호스트 폴더에 생긴다.
 
 ## 8. 실측 (2026-10-05, 이 PC: Core Ultra 5 225H, 16 GB, Intel Arc 130T) 와 남은 일

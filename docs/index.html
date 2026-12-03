@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>클라스노트(klasnote) 다운로드 · 광운대 KLAS 온라인 강의 받아쓰기·요약 Chrome 확장</title>
+<meta name="description" content="클라스노트(klasnote)는 광운대 KLAS 온라인 강의를 받아쓰고 슬라이드와 묶어 복습용 HTML 파일 한 개로 만들어 주는 비공식 Chrome 확장이에요. Windows·Mac 설치 파일을 바로 받을 수 있어요.">
+<meta name="keywords" content="클라스노트, klasnote, 광운대, 광운대학교, KLAS, 클라스, 온라인 강의, 강의 받아쓰기, 강의 요약, 강의 녹취, Chrome 확장">
+<link rel="canonical" href="https://thisismycosmos.github.io/klasnote/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="클라스노트">
+<meta property="og:title" content="클라스노트(klasnote) · KLAS 온라인 강의 받아쓰기·요약">
+<meta property="og:description" content="광운대 KLAS 온라인 강의를 받아쓰고 슬라이드와 묶어 복습용 HTML 한 개로. Windows·Mac 설치 파일 바로 받기.">
+<meta property="og:url" content="https://thisismycosmos.github.io/klasnote/">
+<meta property="og:image" content="https://thisismycosmos.github.io/klasnote/images/05-report.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#7a1f2e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237a1f2e'/%3E%3Cpath d='M20 18h18l8 8v20H20z' fill='%23fff'/%3E%3Cpath d='M26 32h14M26 38h10' stroke='%237a1f2e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "클라스노트 (klasnote)",
+  "alternateName": "klasnote",
+  "description": "광운대 KLAS 온라인 강의를 받아쓰고 슬라이드와 묶어 복습용 HTML 파일 한 개로 만들어 주는 비공식 Chrome 확장",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Windows, macOS",
+  "softwareVersion": "0.1.7",
+  "inLanguage": "ko",
+  "downloadUrl": "https://github.com/thisismycosmos/klasnote/raw/main/downloads/klasnote-0.1.7.zip",
+  "url": "https://thisismycosmos.github.io/klasnote/",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" }
+}
+</script>
+<style>
+:root {
+  --burgundy: #7a1f2e; --burgundy-deep: #591521; --burgundy-tint: #f7eef0;
+  --ink: #2b2b2b; --ink-soft: #5f5a5b; --bg: #fbfaf8; --card: #ffffff; --line: #ece6e3;
+  --note: #fff8e6; --note-line: #f0dca6; --shadow: 0 1px 2px rgba(40, 20, 25, .06), 0 8px 24px rgba(40, 20, 25, .06);
+  --btn-ink: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --burgundy: #e07a8b; --burgundy-deep: #f2a3b0; --burgundy-tint: #2e1a1e;
+    --ink: #ece8e6; --ink-soft: #b5adab; --bg: #171415; --card: #211d1e; --line: #3a3233;
+    --note: #2b2516; --note-line: #5a4a24; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    --btn-ink: #1a0d10;
+  }
+}
+:root[data-theme="dark"] {
+  --burgundy: #e07a8b; --burgundy-deep: #f2a3b0; --burgundy-tint: #2e1a1e;
+  --ink: #ece8e6; --ink-soft: #b5adab; --bg: #171415; --card: #211d1e; --line: #3a3233;
+  --note: #2b2516; --note-line: #5a4a24; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  --btn-ink: #1a0d10;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.7 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--burgundy); text-underline-offset: 3px; }
+a:hover { color: var(--burgundy-deep); }
+:focus-visible { outline: 3px solid var(--burgundy); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+header.top { border-bottom: 1px solid var(--line); background: var(--card); }
+header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+.brand svg { flex: none; }
+.top nav { display: flex; gap: 16px; font-size: 14px; }
+.top nav a { color: var(--ink-soft); text-decoration: none; }
+.top nav a:hover { color: var(--burgundy); }
+.hero { padding-top: 48px; padding-bottom: 32px; }
+.tag { display: inline-block; font-size: 13px; font-weight: 600; color: var(--burgundy-deep); background: var(--burgundy-tint); border-radius: 999px; padding: 3px 12px; }
+h1 { font-size: clamp(28px, 6vw, 42px); line-height: 1.25; margin: 14px 0 12px; letter-spacing: -.02em; }
+h1 small { display: block; font-size: .45em; font-weight: 600; color: var(--ink-soft); letter-spacing: 0; margin-top: 6px; }
+.lead { font-size: 18px; color: var(--ink-soft); margin: 0 0 28px; max-width: 640px; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 12px 22px;
+  border-radius: 12px; font-weight: 700; font-size: 17px; text-decoration: none; border: 1px solid transparent;
+}
+.btn--primary { background: var(--burgundy); color: var(--btn-ink); box-shadow: var(--shadow); }
+.btn--primary:hover { background: var(--burgundy-deep); color: var(--btn-ink); }
+.btn--ghost { background: var(--card); color: var(--burgundy-deep); border-color: var(--line); font-size: 15px; min-height: 48px; }
+.btn--ghost:hover { border-color: var(--burgundy); }
+.btn small { font-weight: 500; opacity: .85; font-size: 13px; }
+.meta { font-size: 14px; color: var(--ink-soft); margin: 12px 0 0; }
+.shot { margin: 36px 0 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--card); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption { font-size: 13px; color: var(--ink-soft); padding: 10px 14px; border-top: 1px solid var(--line); }
+section { padding: 36px 0; }
+h2 { font-size: 24px; margin: 0 0 16px; letter-spacing: -.01em; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+.grid--2 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; box-shadow: var(--shadow); }
+.card h3 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+ol.steps { margin: 0; padding-left: 22px; }
+ol.steps li { margin: 6px 0; }
+code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--burgundy-tint); color: var(--burgundy-deep); padding: 1px 6px; border-radius: 6px; }
+.need li { margin: 4px 0; }
+.notice { background: var(--note); border: 1px solid var(--note-line); border-radius: 14px; padding: 18px 20px; }
+.notice h2 { font-size: 19px; margin-bottom: 8px; }
+.notice ul { margin: 8px 0 0; padding-left: 20px; }
+footer { border-top: 1px solid var(--line); padding: 24px 0 40px; font-size: 14px; color: var(--ink-soft); }
+footer p { margin: 4px 0; }
+@media (max-width: 560px) {
+  .hero { padding-top: 32px; padding-bottom: 24px; }
+  .lead { font-size: 16px; }
+  .cta .btn { width: 100%; }
+  .top nav { gap: 12px; font-size: 13px; }
+}
+@media (max-width: 400px) {
+  .top nav a:last-child { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="클라스노트 처음으로">
+      <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#7a1f2e"/><path d="M20 18h18l8 8v20H20z" fill="#fff"/><path d="M26 32h14M26 38h10" stroke="#7a1f2e" stroke-width="3" stroke-linecap="round"/></svg>
+      클라스노트
+    </a>
+    <nav aria-label="바로가기">
+      <a href="#install">설치 방법</a>
+      <a href="https://github.com/thisismycosmos/klasnote/blob/main/TROUBLESHOOTING.md">오류 해결</a>
+      <a href="https://github.com/thisismycosmos/klasnote#readme">자세한 설명</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <span class="tag">비공식 개인 복습용 · 무료</span>
+    <h1>클라스노트 (klasnote)<small>광운대 KLAS 온라인 강의 받아쓰기·요약 Chrome 확장</small></h1>
+    <p class="lead">KLAS 온라인 강의를 받아쓰고 슬라이드와 묶어서, <strong>복습용 HTML 파일 한 개</strong>로 만들어 줘요. 원하면 내 Claude Code·Codex 계정으로 강의 핵심과 시험 포인트도 붙여 줘요.</p>
+    <div class="cta">
+      <a class="btn btn--primary" href="https://github.com/thisismycosmos/klasnote/raw/main/downloads/klasnote-0.1.7.zip" download>
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg>
+        설치 파일 받기 <small>Windows · Mac</small>
+      </a>
+      <a class="btn btn--ghost" href="https://youtu.be/uhqojIw3CjQ">▶ 설치·사용 영상 보기</a>
+    </div>
+    <p class="meta">klasnote-<span data-zip-version>0.1.7</span>.zip · <span data-zip-size>1.2 MB</span> · 웹스토어 없이 ZIP으로 설치해요</p>
+
+    <figure class="shot">
+      <img src="images/05-report.png" width="1650" height="1500" alt="클라스노트가 만든 결과 HTML: 슬라이드 사진 옆에 교수님 말씀 원문과 요약이 정리된 화면" loading="lazy">
+      <figcaption>결과 HTML 예시 · 가상의 예시 강의로 만든 화면이에요.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>무엇을 해 주나요</h2>
+      <div class="grid">
+        <div class="card"><h3>받아쓰기</h3><p>강의 음성을 Groq(음성 인식 서비스)로 보내 글로 바꿔요. 무거운 모델을 내 PC에서 돌리지 않아요.</p></div>
+        <div class="card"><h3>슬라이드</h3><p>화면이 바뀌는 순간을 골라 슬라이드 사진으로 남기고, 그때 하신 말씀과 나란히 놓아요.</p></div>
+        <div class="card"><h3>AI 요약 (선택)</h3><p>내 Claude Code·Codex 계정으로 강의 핵심·시험 포인트를 만들어요. 보내기 전에 꼭 물어봐요.</p></div>
+        <div class="card"><h3>HTML 한 개</h3><p>더블클릭하면 열리고, 인쇄하면 PDF가 돼요. 개발자 서버를 거치지 않고 내 PC에 저장돼요.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>설치 방법</h2>
+      <div class="card" style="margin-bottom:14px">
+        <h3>준비물</h3>
+        <ul class="need">
+          <li><strong>Google Chrome</strong> 최신 버전</li>
+          <li><strong>Node.js LTS</strong> — <a href="https://nodejs.org/">nodejs.org</a>에서 설치</li>
+          <li><strong>Groq API 키</strong> (무료) — <a href="https://console.groq.com/keys">Groq 키 발급 페이지</a>에서 Free 계정으로 만들어요</li>
+          <li>(선택) AI 요약을 쓰려면 <strong>Claude Code</strong> 또는 <strong>Codex</strong> 설치·로그인</li>
+        </ul>
+      </div>
+      <div class="grid grid--2">
+        <div class="card">
+          <h3>Windows</h3>
+          <ol class="steps">
+            <li>받은 ZIP을 <strong>오른쪽 클릭 → 모두 압축 풀기</strong></li>
+            <li>풀린 폴더의 <code>install.cmd</code> 더블클릭 (PC 보호 창이 뜨면 <strong>추가 정보 → 실행</strong>)</li>
+            <li>Chrome 주소창에 <code>chrome://extensions</code> → <strong>개발자 모드</strong> 켜기</li>
+            <li><strong>압축해제된 확장 프로그램을 로드합니다</strong> → 주소칸에 <strong>Ctrl+V</strong> → Enter → <strong>폴더 선택</strong></li>
+            <li>열어 둔 KLAS 페이지를 새로고침(F5)</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Mac</h3>
+          <ol class="steps">
+            <li>받은 ZIP을 더블클릭해 풀기</li>
+            <li><strong>터미널</strong>에 <code>sh </code>(띄어쓰기 포함) 입력 → <code>install.command</code>를 끌어다 놓고 Enter</li>
+            <li>Chrome <code>chrome://extensions</code> → <strong>개발자 모드</strong> 켜기 → <strong>압축해제된 확장 프로그램을 로드합니다</strong></li>
+            <li><strong>Cmd+Shift+G</strong> → <strong>Cmd+V</strong> → 이동 → <strong>선택</strong></li>
+            <li>열어 둔 KLAS 페이지를 새로고침</li>
+          </ol>
+        </div>
+      </div>
+      <p class="meta">처음 실행하면 처리 방식(원문만 / AI 모드)을 고르고, 설정에서 Groq 키를 넣은 뒤 <strong>연결 테스트</strong>를 누르면 준비 끝이에요. 자세한 내용은 <a href="https://github.com/thisismycosmos/klasnote#readme">설명서</a>, 오류가 나면 <a href="https://github.com/thisismycosmos/klasnote/blob/main/TROUBLESHOOTING.md">오류 해결 모음</a>을 보세요.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="notice">
+        <h2>쓰기 전에 꼭 읽어 주세요</h2>
+        <p>학교와 관계없는 <strong>비공식</strong> 도구예요. 출석·진도·인증에는 손대지 않고, 결과가 정확하거나 학교 규정에 맞는다고 보증하지 않아요.</p>
+        <ul>
+          <li>본인이 수강 중인 강의를 <strong>본인만 복습</strong>하는 데에만 쓰세요. 만든 HTML·대본·요약을 공유하거나 올리지 마세요.</li>
+          <li>교수자가 녹음·받아쓰기를 금지한 수업, AI 이용을 금지한 수업에서는 쓰지 마세요.</li>
+          <li>강의 음성은 내 Groq 키로 Groq에 보내져요. 개발자에게는 아무것도 보내지 않아요.</li>
+        </ul>
+        <p style="margin:10px 0 0">전체 내용: <a href="https://github.com/thisismycosmos/klasnote#9-사용-금지-사항-꼭-읽어-주세요">사용 금지 사항</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>클라스노트(klasnote) · 광운대학교 KLAS 온라인 강의 복습용 비공식 Chrome 확장</p>
+    <p><a href="https://github.com/thisismycosmos/klasnote">GitHub 저장소</a> · <a href="https://github.com/thisismycosmos/klasnote/blob/main/FAQ.md">자주 묻는 질문</a></p>
+  </div>
+</footer>
+</body>
+</html>
