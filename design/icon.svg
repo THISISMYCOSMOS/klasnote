@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- klasnote 아이콘 원본. 다운로드 페이지(docs/index.html)의 로고와 같은 모양: 학교 색 바탕 위의 노트 한 장 -->
+  <!-- klasnote 아이콘 원본(extension/icons의 32·48·128px). 다운로드 페이지(docs/index.html)의 로고와 같은 모양: 학교 색 바탕 위의 노트 한 장 -->
   <rect width="64" height="64" rx="14" fill="#7a1f2e"/>
   <path d="M18 13h19l10 10v28H18z" fill="#fff"/>
   <path d="M37 13v10h10z" fill="#e7c3ca"/>

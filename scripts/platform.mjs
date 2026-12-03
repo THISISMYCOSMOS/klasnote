@@ -6,11 +6,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 export const HOST_NAME = 'com.klas_summarizer.host';
-export const EXTENSION_ID = 'klihhclhnhhmldcbnkpampimkjafmbdm'; // ZIP으로 불러온 확장(manifest의 key로 고정)
-// Chrome 웹스토어판 확장 ID. 스토어가 처음 올릴 때 새로 정해 주므로(key는 뺀다), 개발자 대시보드에서 받은 ID를 넣는다.
-// 비어 있으면 ZIP판만 연결된다. 넣은 뒤 새 ZIP을 배포해야 학생 PC의 연결 프로그램이 스토어판을 받아 준다.
-export const STORE_EXTENSION_ID = '';
-export const EXTENSION_IDS = [EXTENSION_ID, STORE_EXTENSION_ID].filter(Boolean);
+export const EXTENSION_ID = 'klihhclhnhhmldcbnkpampimkjafmbdm';
 export const HELPER_ID = 'jicidjkhiefbhbgbfbemakjndloecjlf'; // KLAS Helper (있으면 같은 창에 함께 연결)
 
 export function platformPaths({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
