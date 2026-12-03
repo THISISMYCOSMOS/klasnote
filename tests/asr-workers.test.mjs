@@ -242,6 +242,64 @@ test('the lecture video server dropping out retries by itself; a missing file fa
   assert.equal((await gone.handlers.jobs()).waiting,null);
 });
 
+// 가짜 시계를 한 단계씩 넘긴다(타이머 → 비동기 처리 → 다음 타이머).
+async function drive(fixture,done,step=300e3){for(let k=0;k<80;k++){if(await done())return;await fixture.clock.advance(step);for(let j=0;j<15;j++)await tick();}assert.fail('drive: condition never reached');}
+
+test('after one lecture uses up its retries, the next lecture still gets its own',async()=>{
+  let nextFails=2;
+  const fixture=engine({duration:120,onFetch:request=>{
+    if(request.contentId===id)throw new TypeError('Failed to fetch');
+    if(request.contentId===nextId&&nextFails-->0)throw new TypeError('Failed to fetch');
+  }});
+  await fixture.handlers.enqueue({contentId:id});await fixture.handlers.enqueue({contentId:nextId});
+  await drive(fixture,async()=>(await fixture.store.get('lectures',id))?.state==='error');
+  assert.match((await fixture.store.get('lectures',id)).error,/^강의 영상 서버에 계속 연결되지 않아요/);
+  // 전에는 횟수가 남아 다음 강의가 첫 실패에서 곧바로 오류가 됐다.
+  await drive(fixture,async()=>['done','error'].includes((await fixture.store.get('lectures',nextId))?.state));
+  assert.equal((await fixture.store.get('lectures',nextId)).state,'done');
+});
+
+test('a code bug that happens to be a TypeError is not retried as a network drop',async()=>{
+  const fixture=engine({duration:120,onFetch:()=>{throw new TypeError('fetchImpl is not a function');}});
+  await fixture.handlers.enqueue({contentId:id});
+  await drive(fixture,async()=>(await fixture.store.get('lectures',id))?.state==='error',1500);
+  assert.equal((await fixture.handlers.jobs()).waiting,null);
+});
+
+test('removing the key mid-run does not leave the queue stuck once the student retries',async()=>{
+  const blocked=deferred();
+  const fixture=engine({duration:120,onTranscribe:message=>message.contentId===id&&fixture.requests.length===1?blocked.promise:undefined});
+  await fixture.handlers.enqueue({contentId:id});await until(()=>fixture.requests.length===1);
+  await fixture.handlers.pauseQueue();
+  await until(async()=>!(await fixture.handlers.jobs()).running);
+  assert.equal((await fixture.store.get('lectures',id)).state,'paused');
+  // 자동 처리(학생이 누르지 않은 요청)는 키 문제로 멈춘 대기열을 풀지 않는다.
+  await fixture.handlers.enqueue({contentId:nextId});await tick();
+  assert.equal((await fixture.handlers.jobs()).waiting,'connection');assert.equal(fixture.requests.length,1);
+  // 새 키를 넣고 학생이 '다시 시도'를 누르면 이어서 처리한다(전에는 '대기 중'에 계속 멈춰 있었다).
+  await fixture.handlers.enqueue({contentId:id,manual:true});await fixture.idle();
+  assert.equal((await fixture.store.get('lectures',nextId)).state,'done');
+  assert.equal((await fixture.store.get('lectures',id)).state,'done');
+});
+
+test('removing the key during an automatic retry wait replaces the stale retry time',async()=>{
+  const fixture=engine({duration:120,onTranscribe:()=>{throw failure('GROQ_TRANSIENT');}});
+  await fixture.handlers.enqueue({contentId:id});
+  await until(async()=>(await fixture.handlers.jobs()).waiting==='retry');
+  await fixture.handlers.pauseQueue();
+  assert.match(fixture.statuses.filter(x=>x.contentId===id).at(-1).step,/^Groq 연결 대기 · 설정에서 키 확인/);
+  await fixture.clock.advance(24*60*60*1000);assert.equal(fixture.requests.length,1,'the cleared timer never fires');
+});
+
+test('stopping the lecture that waits for a retry lets the next one start at once',async()=>{
+  const fixture=engine({duration:120,onTranscribe:message=>{if(message.contentId===id)throw failure('GROQ_TRANSIENT');}});
+  await fixture.handlers.enqueue({contentId:id});await fixture.handlers.enqueue({contentId:nextId});
+  await until(async()=>(await fixture.handlers.jobs()).waiting==='retry');
+  await fixture.handlers.cancel({contentId:id});await fixture.idle();
+  assert.equal((await fixture.store.get('lectures',nextId)).state,'done');
+  assert.equal(fixture.requests.filter(message=>message.contentId===id).length,1);
+});
+
 test('quota resume starts at committed audio checkpoint and restores the pending slide',async()=>{
   let calls=0;
   const fixture=engine({onTranscribe:()=>{if(++calls===2)throw failure('GROQ_RATE_LIMIT',fixture.clock.now+5000);}});

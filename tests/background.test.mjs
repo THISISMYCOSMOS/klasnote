@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS,classifySender,safeName,parseSummary,cleanSettings,chec
 
 const id='0123456789abcdef',ext='klihhclhnhhmldcbnkpampimkjafmbdm',self=`chrome-extension://${ext}/`;
 const ui={id:ext,url:self+'confirm.html?id='+id,tab:{id:1}};
-let nativeFail=null;
+let nativeFail=null,downloadState='complete',downloadError=undefined;const downloadListeners=new Set();
 let data,nativeCount,downloads,cache,pack,engineCount,nativeDelay=5,downloadFailures=0,panelOpens=[],lectureState='done',enqueueCount=0;
 const clone=v=>structuredClone(v);
 const summary={overview:'개요',slides:[{s:1,summary:['핵심'],comment:'설명'}],exam:['점검'],corrections:[]};
@@ -18,14 +18,15 @@ globalThis.chrome={
     sendMessage:async m=>{
       if(m.target!=='offscreen')return;
       engineCount++;
-      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return {ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
+      switch(m.cmd){case 'pauseQueue':return {ok:true};case 'ping':return {ok:true,gpu:true};case 'lecture':return {ok:true,item:{state:lectureState,title:'테스트'}};case 'enqueue':enqueueCount++;return {ok:true,queued:true};case 'getSummary':return {ok:true,item:cache};case 'pack':return {ok:true,...clone(pack)};case 'saveSummary':cache=clone(m.item);return {ok:true};case 'report':return lectureState==='missing'?{ok:false,error:'아직 받아쓰기가 끝나지 않았습니다.'}:{ok:true,url:'blob:'+self+'abc',title:'CON'};case 'remove':removedIds.push(m.contentId);return {ok:true};case 'cancel':engineLog.push('cancel');return engineCancelFail?{ok:false,error:'처리 문서 응답 없음'}:{ok:true,found:true};case 'list':return {ok:true,items:listItems};default:throw Error('unexpected engine command '+m.cmd);}
     },
     connectNative(){let onMessage,onDisconnect,timer;return {onMessage:{addListener(fn){onMessage=fn;}},onDisconnect:{addListener(fn){onDisconnect=fn;}},disconnect(){clearTimeout(timer);onDisconnect?.();},postMessage(m){nativeCount++;timer=setTimeout(()=>onMessage(m.cmd==='groqStatus'?{ok:true,configured:true}:m.cmd==='transcribeGroq'?{ok:true,segments:[]}:m.cmd==='summarize'&&nativeFail?{ok:false,error:nativeFail}:{ok:true,text:JSON.stringify(summary),usage:{input:42}}),nativeDelay);}};},
   },
-  downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;}},
+  downloads:{download:async args=>{assert.match(args.filename,/KLAS요약\/과목\/_CON\.html$/);if(downloadFailures){downloadFailures--;throw Error('download failed');}downloads++;return downloads;},
+    search:async q=>[{id:q.id,exists:true,state:downloadState,error:downloadError}],onChanged:{addListener(fn){downloadListeners.add(fn);},removeListener(fn){downloadListeners.delete(fn);}}},
   offscreen:{createDocument:async()=>{},closeDocument:async()=>{}},tabs:{create:async()=>({id:2})}
 };
-let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[];
+let panelPaths=[],panelCalls=[],removedIds=[],listItems=[],panelSeq=[],engineLog=[],engineCancelFail=false;
 chrome.sidePanel={setPanelBehavior:async()=>{},open:async options=>{panelOpens.push(options);panelSeq.push('open');},setOptions:async options=>{panelPaths.push(options.path);panelCalls.push(options);panelSeq.push('set:'+options.path);}};
 const {route,friendlyError,downloadNames}=await import('../extension/background.js');
 const send=(type,extra={})=>route({type,...extra},ui);
@@ -227,6 +228,32 @@ test('stopping a transcription tells the engine first, so the lecture pauses ins
  assert.deepEqual(engineLog,['cancel','aborted']);
  assert.equal(e.code,'ABORTED');assert.notEqual(data.statuses[id]?.state,'error');
  nativeDelay=5;
+});
+test('with "ask where to save" on, HTML 받기 is not called saved until Chrome finishes it',async()=>{
+ // E2E 실측: 저장 창이 열려 있는데도 '저장했어요'와 'HTML 저장됨'이 떴다.
+ reset();data.statuses[id]={state:'done'};downloadState='in_progress';
+ try{
+  const r=await send('download',{contentId:id});
+  assert.equal(r.pending,true);assert.notEqual(data.statuses[id].rawSaved,true);assert.equal(data.statuses[id].rawPending,r.downloadId);
+  for(const fn of [...downloadListeners])fn({id:r.downloadId,state:{current:'complete'}});
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(data.statuses[id].rawSaved,true);assert.equal(data.statuses[id].rawPending,null);
+  // 저장 창을 닫으면 저장하지 않았다고 알리고 '확인 필요'에 남긴다.
+  data.statuses[id]={state:'done'};downloadState='interrupted';downloadError='USER_CANCELED';
+  await assert.rejects(send('download',{contentId:id}),/저장을 취소했어요/);
+  assert.notEqual(data.statuses[id].rawSaved,true);assert.equal(data.statuses[id].downloadId,undefined);
+  downloadError='FILE_NO_SPACE';
+  await assert.rejects(send('download',{contentId:id}),/저장하지 못했어요 \(FILE_NO_SPACE\)/);
+ }finally{downloadState='complete';downloadError=undefined;}
+});
+test('stop still cuts the Groq request when the engine does not answer',async()=>{
+ reset();nativeDelay=1000;engineCancelFail=true;
+ const engineSender={id:ext,url:self+'offscreen.html'};
+ const failure=route({type:'transcribeAudio',contentId:id,audioB64:'fixture',offset:0,duration:1},engineSender).then(()=>null,e=>e);
+ while(nativeCount===0)await new Promise(r=>setTimeout(r,1));
+ await assert.rejects(send('cancel',{contentId:id}),/응답 없음/);
+ assert.equal((await failure)?.code,'ABORTED');
+ engineCancelFail=false;nativeDelay=5;
 });
 test('the KLAS list can save a raw HTML once transcription is done, without an AI summary',async()=>{
  reset();

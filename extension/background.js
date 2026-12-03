@@ -35,7 +35,7 @@ export function nativeCall(message,{signal}={}){
     let port,settled=false;
     const abort=()=>finish(Object.assign(new Error('사용자가 요청을 중지했습니다. 이미 사용한 사용량은 취소되지 않습니다.'),{name:'AbortError',code:'ABORTED'}));
     const finish=(err,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);try{port?.disconnect();}catch{}err?reject(err):resolve(value);};
-    const timer=setTimeout(()=>finish(new Error('연결 시간이 초과되었습니다.')),12*60*1000);
+    const timer=setTimeout(()=>finish(Object.assign(new Error('연결 시간이 초과되었습니다.'),{code:'NATIVE_TIMEOUT'})),12*60*1000);
     try{
       if(signal?.aborted){abort();return;}
       signal?.addEventListener('abort',abort,{once:true});
@@ -114,9 +114,28 @@ async function download(id){
     catch(e){lastError=e;if(!/invalid filename/i.test(String(e?.message)))break;}
   }
   if(!Number.isInteger(downloadId))throw new Error(/invalid filename/i.test(String(lastError?.message))?'이 PC에서 파일 이름을 만들지 못했어요. Chrome 설정의 다운로드 위치가 있는 폴더인지 확인한 뒤 다시 받아 주세요.':`HTML을 저장하지 못했어요: ${String(lastError?.message||lastError).slice(0,160)}`);
-  await patch(id,{downloadId});
-  return {downloadId};
+  // '다운로드 전에 저장 위치 묻기'를 켠 Chrome은 saveAs:false여도 저장 창을 띄운다. 요청만 보고 '저장했어요'라고
+  // 하면 창을 닫은 학생에게 파일 없이 'HTML 저장됨'이 남았다(E2E 실측). 잠깐 기다려 실제 결과를 돌려준다.
+  const outcome=await settleDownload(downloadId);
+  if(outcome==='complete'||outcome==='pending')await patch(id,{downloadId});
+  return {downloadId,outcome};
 }
+function settleDownload(downloadId,ms=3000){
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=v=>{if(done)return;done=true;clearTimeout(timer);chrome.downloads.onChanged?.removeListener(on);resolve(v);};
+    const ended=(state,error)=>state==='complete'?'complete':state==='interrupted'?(/USER_CANCEL/.test(String(error))?'cancelled':'failed:'+(error||'INTERRUPTED')):null;
+    const on=d=>{if(d.id===downloadId){const v=ended(d.state?.current,d.error?.current);if(v)finish(v);}};
+    const timer=setTimeout(()=>finish('pending'),ms);
+    chrome.downloads.onChanged?.addListener(on);
+    Promise.resolve(chrome.downloads.search?.({id:downloadId})).then(items=>{const v=ended(items?.[0]?.state,items?.[0]?.error);if(v)finish(v);},()=>{});
+  });
+}
+// 저장 창에서 위치를 고른 뒤에 끝난 다운로드: 그때 'HTML 저장됨'으로 바꾼다.
+chrome.downloads?.onChanged?.addListener(d=>{
+  if(d.state?.current!=='complete')return;
+  mutate(s=>{for(const [id,st] of Object.entries(s.statuses))if(st?.rawPending===d.id)s.statuses[id]={...st,rawPending:null,rawSaved:READY.has(st.state)||st.rawSaved===true,updatedAt:Date.now()};}).catch(()=>{});
+});
 // 마지막으로 받은 HTML을 파일 탐색기(Finder)에서 보여 준다. 파일을 옮기거나 지웠으면 다시 받으라고 안내한다.
 async function showDownload(id){
   const d=(await state()).statuses[id]?.downloadId;
@@ -128,10 +147,15 @@ async function showDownload(id){
 // 목록의 'HTML 받기'로 원문을 받은 '확인 필요' 강의는 저장된 것으로 보고 확인 필요에서 뺀다(요약은 계속 가능).
 const READY=new Set(['done','awaiting_confirmation']);
 const needsReview=st=>READY.has(st?.state)&&st?.rawSaved!==true;
+// 요약은 저장됐는데 저장 창을 닫았거나 저장이 실패한 경우: 완료로 두되 HTML이 없다고 알린다(다시 받기는 무료).
+const savedStep=(r,ok)=>r.outcome==='complete'?ok:r.outcome==='pending'?'HTML 저장 위치를 고르는 중':'요약은 저장됨 · HTML은 저장하지 않았어요 (HTML 다시 저장 가능)';
 async function downloadFromList(id){
   const r=await download(id);
-  await mutate(s=>{const st=s.statuses[id];if(READY.has(st?.state))s.statuses[id]={...st,rawSaved:true,updatedAt:Date.now()};});
-  return r;
+  if(r.outcome==='cancelled')throw new Error('저장을 취소했어요. 다시 받으려면 HTML 받기를 누르세요.');
+  if(r.outcome.startsWith('failed:'))throw new Error(`HTML을 저장하지 못했어요 (${r.outcome.slice(7)}). 다운로드 폴더와 남은 저장 공간을 확인해 주세요.`);
+  const pending=r.outcome==='pending';
+  await mutate(s=>{const st=s.statuses[id];if(st)s.statuses[id]={...st,...(pending?{rawPending:r.downloadId}:READY.has(st.state)?{rawSaved:true,rawPending:null}:{}),updatedAt:Date.now()};});
+  return {downloadId:r.downloadId,pending};
 }
 async function enqueue(id,{auto=false,force=false}={}){
   const s=await allowed(id);deleted.delete(id);
@@ -140,7 +164,7 @@ async function enqueue(id,{auto=false,force=false}={}){
   const groq=await nativeCall({cmd:'groqStatus'});
   if(!groq.configured)throw new Error('설정에서 Groq Free 계정의 API 키를 저장하세요.');
   await patch(id,{intent:{auto,force,settingsKey:settingsKey(s.settings)},error:null});
-  await engine('enqueue',{contentId:id,meta:s.metadata[id]??{}});
+  await engine('enqueue',{contentId:id,meta:s.metadata[id]??{},manual:!auto});
   return {pending:true};
 }
 async function prepare(id,force=false,{poll=false,note=false}={}){
@@ -174,7 +198,7 @@ async function summarize(id,requestId){
     if(!ticket||ticket.requestId!==requestId||ticket.expires<Date.now()||ticket.settingsKey!==settingsKey(s.settings))throw new Error('확인 정보가 만료되었거나 설정이 변경되었습니다. 다시 견적을 확인하세요.');
     // Consume before any paid call, so duplicate clicks/replays cannot charge twice.
     await patch(id,{ticket:null,intent:null});ticketOk=true;
-    if(ticket.local||ticket.cached){const r=await download(id);await patch(id,{state:'complete',step:'HTML 저장 완료',error:null});return r;}
+    if(ticket.local||ticket.cached){const r=await download(id);await patch(id,{state:'complete',step:savedStep(r,'HTML 저장 완료'),error:null});return r;}
     const pack=await engine('pack',{contentId:id,preset:s.settings.preset,provider:ticket.provider});
     if(await packHash(pack)!==ticket.hash)throw new Error('전송할 내용이 변경되었습니다. 견적을 다시 확인하세요.');
     const request={cmd:'summarize',provider:ticket.provider,model:modelFor(ticket.provider,s.settings),prompt:pack.prompt,images:pack.images};checkPayload(request);
@@ -189,7 +213,7 @@ async function summarize(id,requestId){
     if(deleted.has(id)||!latest.settings.consent||latest.settings.mode!=='ai')throw new Error('작업이 취소되어 결과를 저장하지 않았습니다.');
     const aiLabel=ticket.provider==='codex'?`Codex · ${s.settings.codexModel}`:`Claude · ${s.settings.claudeModel}`;
     await engine('saveSummary',{contentId:id,item:{contentId:id,summary,summaryFormat:SUMMARY_FORMAT,provider:ticket.provider,aiLabel,createdAt:Date.now(),usage:response.usage,rawText:String(response.text||'').slice(0,400000)}});
-    const r=await download(id);await patch(id,{state:'complete',step:'개인 요약 HTML 저장 완료',usage:response.usage,error:null});return r;
+    const r=await download(id);await patch(id,{state:'complete',step:savedStep(r,'개인 요약 HTML 저장 완료'),usage:response.usage,error:null});return r;
   }catch(e){
     // 확인 화면도 목록과 같은 안내를 보여 주도록 던지는 오류의 메시지도 바꾼다(E2E: 확인 화면에만 영어 원문이 떴다).
     const msg=friendlyError(e?.message||e);if(e instanceof Error)e.message=msg;
@@ -255,7 +279,8 @@ const uiHandlers={
   },
   async cancel(m){const id=requiredId(m.contentId);if(active.has(id)){deleted.add(id);nativeJobs.get(id)?.abort();await patch(id,{intent:null,ticket:null,state:'paused',step:'AI 요청 중지됨 · 이미 사용한 사용량 유지'});return {};}// 처리 문서에 먼저 '사용자 중지'를 알린 뒤 진행 중인 Groq 요청을 끊는다. 순서가 반대면 처리 문서가 끊긴 요청을
     // 일반 실패로 보고 강의를 '오류'로 바꿨다(E2E 실측: 중지 → 오류).
-    const r=await engine('cancel',{contentId:id});asrJobs.get(id)?.abort();await patch(id,r.found?{intent:null,ticket:null,step:'중지 요청됨'}:{intent:null,ticket:null,state:'paused',step:'중지됨',preview:null});return {};},
+    // 처리 문서가 응답하지 않아도 Groq 요청은 반드시 끊는다(독립 검토 지적). 끊긴 요청은 ABORTED라 순서와 관계없이 일시정지가 된다.
+    let r;try{r=await engine('cancel',{contentId:id});}finally{asrJobs.get(id)?.abort();}await patch(id,r.found?{intent:null,ticket:null,step:'중지 요청됨'}:{intent:null,ticket:null,state:'paused',step:'중지됨',preview:null});return {};},
   download:m=>downloadFromList(requiredId(m.contentId)),
   prepareSummary:m=>prepare(requiredId(m.contentId),m.force===true,{poll:m.poll===true}),
   prepareNote:m=>prepare(requiredId(m.contentId),false,{note:true}),

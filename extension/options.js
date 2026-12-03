@@ -236,7 +236,7 @@ function buildLectureItem(item) {
       const res = await callBg('download', { contentId: item.contentId });
       dl.disabled = false;
       if (res.ok === false) report(res, '다운로드');
-      else showTemp(el('libraryResult'), '다운로드 폴더의 KLAS요약에 저장했어요.');
+      else showTemp(el('libraryResult'), res.pending ? '저장 위치를 고르는 창이 열렸어요. 위치를 고르면 저장돼요.' : '다운로드 폴더의 KLAS요약에 저장했어요.');
     });
     if (!hasSummary) dl.title = 'AI 요약 없이 받아쓰기 원문으로 HTML을 받습니다.';
     actions.appendChild(dl);
